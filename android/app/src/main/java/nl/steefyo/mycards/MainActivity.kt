@@ -51,7 +51,12 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch { DemoData.seedIfEmpty(this@MainActivity) }
         }
         intent?.getStringExtra(DemoData.EXTRA_ROUTE)?.let { route ->
-            if (DemoData.isAllowedRoute(route)) openRoute.value = route
+            if (DemoData.isAllowedRoute(route)) {
+                lifecycleScope.launch {
+                    if (route.endsWith("crop=true")) DemoData.prepareCropSource(this@MainActivity)
+                    openRoute.value = route
+                }
+            }
         }
     }
 

@@ -41,14 +41,14 @@ object DemoData {
             group: Long? = null,
         ): CardDraft {
             var bg: String? = null
-            var source: String? = null
             if (image != null) {
-                source = wallet.saveSourceImage(jpeg(image))
+                val source = wallet.saveSourceImage(jpeg(image))
                 bg = wallet.cropSource(source, 1f, 0.5f, 0.5f)
+                wallet.discardBackground(source)
             }
             return CardDraft(
                 name = name, number = number, format = format, backgroundColor = color.toUInt(),
-                backgroundImage = bg, backgroundSource = source, cropZoom = 1f, cropX = 0.5f, cropY = 0.5f,
+                backgroundImage = bg,
                 showName = showName, note = note, favorite = favorite, groupId = group,
             )
         }
@@ -66,6 +66,24 @@ object DemoData {
             draft("Green Thumb Garden", "5901234123457", CodeFormat.EAN13, 0xFF2E7D32, leaves(), group = shops),
         ).forEach { wallet.addCard(it) }
         Cards.changed(context)
+    }
+
+    /** For the cropper screenshot: a tall, screenshot-shaped sample image. */
+    suspend fun prepareCropSource(context: Context) = withContext(Dispatchers.IO) {
+        val (bmp, c) = canvas(1080, 2400)
+        c.drawPaint(Paint().apply {
+            shader = LinearGradient(0f, 0f, 1080f, 2400f, 0xFF1E3A5F.toInt(), 0xFF00897B.toInt(), Shader.TileMode.CLAMP)
+        })
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFFFFB74D.toInt()
+        c.drawCircle(540f, 900f, 260f, p)
+        p.color = 0xFFFFFFFF.toInt()
+        p.textSize = 110f
+        p.textAlign = Paint.Align.CENTER
+        p.isFakeBoldText = true
+        c.drawText("SUNNY", 540f, 1340f, p)
+        c.drawText("MARKET", 540f, 1470f, p)
+        Drafts.pendingCropSource = runCatching { context.wallet().saveSourceImage(jpeg(bmp)) }.getOrNull()
     }
 
     private fun jpeg(bmp: Bitmap): ByteArray = ByteArrayOutputStream().use {

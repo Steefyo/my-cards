@@ -117,12 +117,6 @@ pub struct Card {
     pub background_color: u32,
     /// File name of the processed background inside the wallet's backgrounds folder.
     pub background_image: Option<String>,
-    /// The original (uncropped) image, so the crop can be changed later.
-    pub background_source: Option<String>,
-    /// Crop used to make `background_image` from `background_source`.
-    pub crop_zoom: f32,
-    pub crop_x: f32,
-    pub crop_y: f32,
     /// ARGB colour for text drawn on top of the background, picked for contrast.
     pub text_color: u32,
     /// Draw the name on the card face (off when the image already shows the logo).
@@ -153,10 +147,6 @@ pub struct CardDraft {
     pub format: CodeFormat,
     pub background_color: u32,
     pub background_image: Option<String>,
-    pub background_source: Option<String>,
-    pub crop_zoom: f32,
-    pub crop_x: f32,
-    pub crop_y: f32,
     pub show_name: bool,
     pub note: String,
     pub favorite: bool,

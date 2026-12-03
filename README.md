@@ -17,7 +17,7 @@ An Android app for loyalty cards where every card looks the way you want: your o
 - **Add cards** by typing them in, with the camera one tap away. The camera reads the barcode by itself, or take a photo with the shutter button; that photo can also become the card's image. You can also pick a photo or screenshot from your gallery.
 - **Barcode type is detected for you**: exact when scanning, guessed from the number when typing (EAN-13/EAN-8/UPC-A by check digit, otherwise Code 128). You can always pick it yourself.
 - **Store suggestions** while typing the name fill in the name and a matching colour.
-- **Make them yours**: choose a colour or your own image and crop it with drag and pinch. The original is kept, so you can re-crop later. With an image the name is optional, and you can hide it from the card face. Text colour adapts automatically.
+- **Make them yours**: choose a colour or your own image (a photo, or a section of a screenshot) and crop it with drag and pinch, up to 10× zoom. Only the cropped image is stored, to save space. With an image the name is optional, and you can hide it from the card face. Text colour adapts automatically.
 - **Groups** like “Groceries” or “DIY”: filter with the chips above your cards, long-press a group to rename it, delete it or put it on your home screen.
 - **Notes** for things like a PIN, member number or expiry date, shown under the barcode.
 - **At the till**: the barcode is shown big, pixel-sharp, with full screen brightness.

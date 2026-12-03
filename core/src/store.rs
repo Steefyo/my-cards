@@ -10,9 +10,10 @@ use crate::imaging::{crop_to_card, encode_jpeg, text_color_for, text_color_for_i
 use crate::model::{Card, CardDraft, CodeFormat};
 use crate::{Result, WalletError};
 
-const SCHEMA_VERSION: i64 = 3;
-/// Originals are kept at most this big; plenty for re-cropping a card.
-const SOURCE_MAX_SIDE: u32 = 2400;
+const SCHEMA_VERSION: i64 = 4;
+/// Originals waiting in the cropper are kept up to this size, so a small
+/// section of a screenshot or photo still makes a sharp card.
+const SOURCE_MAX_SIDE: u32 = 4096;
 const BACKGROUNDS: &str = "backgrounds";
 
 pub(crate) fn now_ms() -> i64 {
@@ -31,8 +32,7 @@ pub struct Wallet {
 }
 
 const CARD_COLUMNS: &str = "id, name, number, format, background_color, background_image, \
-    text_color, note, favorite, use_count, last_used, created, show_name, background_source, \
-    crop_zoom, crop_x, crop_y, group_id";
+    text_color, note, favorite, use_count, last_used, created, show_name, group_id";
 
 fn card_from_row(row: &Row) -> rusqlite::Result<Card> {
     Ok(Card {
@@ -49,11 +49,7 @@ fn card_from_row(row: &Row) -> rusqlite::Result<Card> {
         last_used: row.get(10)?,
         created: row.get(11)?,
         show_name: row.get(12)?,
-        background_source: row.get(13)?,
-        crop_zoom: row.get::<_, f64>(14)? as f32,
-        crop_x: row.get::<_, f64>(15)? as f32,
-        crop_y: row.get::<_, f64>(16)? as f32,
-        group_id: row.get(17)?,
+        group_id: row.get(13)?,
     })
 }
 
@@ -142,6 +138,11 @@ impl Wallet {
                  ALTER TABLE cards ADD COLUMN group_id INTEGER;",
             )?;
         }
+        if version < 4 {
+            // Originals are no longer kept once a card is saved (only the
+            // cropped image is). Forget the stored ones; cleanup deletes the files.
+            conn.execute_batch("UPDATE cards SET background_source = NULL;")?;
+        }
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -164,9 +165,8 @@ impl Wallet {
             let db = self.db();
             db.execute(
                 "INSERT INTO cards (name, number, format, background_color, background_image,
-                    text_color, note, favorite, created, show_name, background_source,
-                    crop_zoom, crop_x, crop_y, group_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                    text_color, note, favorite, created, show_name, group_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     draft.name.trim(),
                     normalize_number(&draft.number, draft.format),
@@ -178,10 +178,6 @@ impl Wallet {
                     draft.favorite,
                     created,
                     draft.show_name,
-                    draft.background_source,
-                    draft.crop_zoom as f64,
-                    draft.crop_x as f64,
-                    draft.crop_y as f64,
                     group_id,
                 ],
             )?;
@@ -253,8 +249,7 @@ impl Wallet {
         let changed = self.db().execute(
             "UPDATE cards SET name = ?1, number = ?2, format = ?3, background_color = ?4,
                 background_image = ?5, text_color = ?6, note = ?7, favorite = ?8,
-                show_name = ?10, background_source = ?11, crop_zoom = ?12, crop_x = ?13,
-                crop_y = ?14, group_id = ?15
+                show_name = ?10, group_id = ?11
              WHERE id = ?9",
             params![
                 draft.name.trim(),
@@ -267,10 +262,6 @@ impl Wallet {
                 draft.favorite,
                 id,
                 draft.show_name,
-                draft.background_source,
-                draft.crop_zoom as f64,
-                draft.crop_x as f64,
-                draft.crop_y as f64,
                 group_id,
             ],
         )?;
@@ -317,8 +308,9 @@ impl Wallet {
         self.write_background(&encode_jpeg(&card)?)
     }
 
-    /// Store an original photo (shrunk to a sensible size) so it can be cropped,
-    /// and re-cropped later. Returns its file name for `background_source`.
+    /// Store an original image (shrunk only if huge) so it can be cropped
+    /// with `crop_source`. It is temporary: call `discard_background` once the
+    /// card is saved; unsaved leftovers are removed by `cleanup_backgrounds`.
     pub fn save_source_image(&self, image_bytes: Vec<u8>) -> Result<String> {
         let img = image::load_from_memory(&image_bytes)?;
         let img = if img.width().max(img.height()) > SOURCE_MAX_SIDE {
@@ -342,6 +334,25 @@ impl Wallet {
         let img = image::open(path)?;
         let card = crop_to_card(&img, zoom, center_x, center_y);
         self.write_background(&encode_jpeg(&card)?)
+    }
+
+    /// Delete a stored image that no card uses (e.g. an original after cropping).
+    /// Images that a card still shows are left alone.
+    pub fn discard_background(&self, name: String) -> Result<()> {
+        let in_use: bool = self.db().query_row(
+            "SELECT EXISTS(SELECT 1 FROM cards WHERE background_image = ?1)",
+            [&name],
+            |r| r.get(0),
+        )?;
+        if !in_use {
+            let path = self.background_path(name)?;
+            match std::fs::remove_file(path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(())
     }
 
     /// Absolute path of a stored background image.
@@ -420,10 +431,6 @@ mod tests {
             format: CodeFormat::Ean13,
             background_color: 0xFF00529B,
             background_image: None,
-            background_source: None,
-            crop_zoom: 1.0,
-            crop_x: 0.5,
-            crop_y: 0.5,
             show_name: true,
             note: String::new(),
             favorite: false,
@@ -512,7 +519,7 @@ mod tests {
         let c = &w.list_cards().unwrap()[0];
         assert_eq!(c.name, "Old");
         assert!(c.show_name);
-        assert_eq!(c.crop_zoom, 1.0);
+        assert_eq!(c.group_id, None);
     }
 
     #[test]
@@ -537,26 +544,39 @@ mod tests {
         assert_eq!(image::image_dimensions(&path).unwrap(), (1012, 638));
         assert!(w.background_path("../wallet.db".into()).is_err());
 
-        // Original kept for re-cropping, crop settings stored.
-        let source = w.save_source_image(png_bytes(3000, 1000)).unwrap();
-        let cropped = w.crop_source(source.clone(), 2.0, 0.0, 1.0).unwrap();
+        // A big original (like a phone screenshot) is kept at full size while
+        // cropping, then thrown away: only the cropped card image stays.
+        let source = w.save_source_image(png_bytes(1440, 3120)).unwrap();
+        let src_path = w.background_path(source.clone()).unwrap();
+        assert_eq!(
+            image::image_dimensions(&src_path).unwrap(),
+            (1440, 3120),
+            "not shrunk"
+        );
+        let huge = w.save_source_image(png_bytes(6000, 3000)).unwrap();
+        assert_eq!(
+            image::image_dimensions(w.background_path(huge.clone()).unwrap()).unwrap(),
+            (4096, 2048),
+            "only huge images are shrunk"
+        );
+        w.discard_background(huge).unwrap();
+
+        // 10x zoom into a corner of the screenshot.
+        let cropped = w.crop_source(source.clone(), 10.0, 0.0, 1.0).unwrap();
         let mut d2 = draft("Logo only", "4006381333931");
         d2.name = String::new();
         d2.show_name = false;
         d2.background_image = Some(cropped.clone());
-        d2.background_source = Some(source.clone());
-        d2.crop_zoom = 2.0;
-        d2.crop_x = 0.0;
-        d2.crop_y = 1.0;
         let c2 = w.add_card(d2).unwrap();
         assert!(!c2.show_name);
-        assert_eq!((c2.crop_zoom, c2.crop_x, c2.crop_y), (2.0, 0.0, 1.0));
-        let src_path = w.background_path(source).unwrap();
-        assert_eq!(
-            image::image_dimensions(&src_path).unwrap(),
-            (2400, 800),
-            "originals are shrunk"
+        w.discard_background(source).unwrap();
+        assert!(
+            !Path::new(&src_path).exists(),
+            "original deleted after saving"
         );
+        // Discarding a file a card uses does nothing.
+        w.discard_background(cropped.clone()).unwrap();
+        assert!(Path::new(&w.background_path(cropped).unwrap()).exists());
 
         assert_eq!(w.cleanup_backgrounds().unwrap(), 0, "recent files are kept");
         assert_eq!(
@@ -564,7 +584,6 @@ mod tests {
                 .unwrap(),
             1
         );
-        assert!(Path::new(&src_path).exists(), "originals in use are kept");
         assert!(!dir.path().join("backgrounds").join(abandoned).exists());
         w.delete_card(card.id).unwrap();
         assert!(!Path::new(&path).exists());

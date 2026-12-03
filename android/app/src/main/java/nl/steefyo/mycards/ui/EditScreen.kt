@@ -136,14 +136,13 @@ fun EditScreen(
             withContext(Dispatchers.IO) { runCatching { wallet.getCard(id) }.getOrNull() }?.let { c ->
                 name = c.name; number = c.number; format = c.format
                 color = c.backgroundColor.toInt(); image = c.backgroundImage
-                source = c.backgroundSource
-                cropZoom = c.cropZoom; cropX = c.cropX; cropY = c.cropY
                 showName = c.showName; note = c.note; favorite = c.favorite
                 groupId = c.groupId
             }
         }
         loaded = true
-        if (openCrop && source != null) cropping = source
+        // Screenshot workflow: open the cropper on a prepared sample image.
+        if (openCrop) Drafts.pendingCropSource?.let { cropping = it; Drafts.pendingCropSource = null }
     }
 
     // Coming back from the scanner.
@@ -191,14 +190,15 @@ fun EditScreen(
             busy = true
             val draft = CardDraft(
                 name = name, number = number, format = format, backgroundColor = color.toUInt(),
-                backgroundImage = image, backgroundSource = if (image != null) source else null,
-                cropZoom = cropZoom, cropX = cropX, cropY = cropY,
+                backgroundImage = image,
                 showName = showName, note = note, favorite = favorite,
                 groupId = groupId,
             )
             runCatching {
                 withContext(Dispatchers.IO) { if (isNew) wallet.addCard(draft) else wallet.updateCard(id, draft) }
             }.onSuccess { card ->
+                // Only the cropped image is kept; the original was just for cropping.
+                source?.let { src -> withContext(Dispatchers.IO) { runCatching { wallet.discardBackground(src) } } }
                 Cards.changed(context)
                 onSaved(card.id)
             }.onFailure { error = "Couldn't save: ${it.message}" }
@@ -206,6 +206,8 @@ fun EditScreen(
         }
     }
 
+    // The cropper is drawn on top of the form in this same window (see CropOverlay).
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -340,7 +342,10 @@ fun EditScreen(
                     TextButton(onClick = { cropping = source }) { Text("Crop") }
                 }
                 if (image != null) {
-                    TextButton(onClick = { image = null; source = null }) { Text("Remove") }
+                    TextButton(onClick = {
+                        source?.let { src -> scope.launch(Dispatchers.IO) { runCatching { wallet.discardBackground(src) } } }
+                        image = null; source = null
+                    }) { Text("Remove") }
                 }
             }
             if (image != null) {
@@ -395,7 +400,7 @@ fun EditScreen(
         val path = remember(src) { runCatching { wallet.backgroundPath(src) }.getOrNull() }
         if (path != null) {
             val reopening = src == source
-            CropDialog(
+            CropOverlay(
                 sourcePath = path,
                 initialZoom = if (reopening) cropZoom else 1f,
                 initialX = if (reopening) cropX else 0.5f,
@@ -417,6 +422,8 @@ fun EditScreen(
             )
         }
     }
+
+    } // Box
 
     if (newGroupDialog) {
         GroupNameDialog(

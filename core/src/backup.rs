@@ -121,12 +121,6 @@ impl Wallet {
                 format: c.format,
                 background_color: c.background_color,
                 background_image,
-                // Originals aren't in backups (to keep them small), so the
-                // imported card can't be re-cropped; picking the image again can.
-                background_source: None,
-                crop_zoom: 1.0,
-                crop_x: 0.5,
-                crop_y: 0.5,
                 show_name: c.show_name,
                 note: c.note,
                 favorite: c.favorite,
@@ -169,10 +163,6 @@ mod tests {
             format: CodeFormat::Code128,
             background_color: 0xFF336699,
             background_image: Some(bg),
-            background_source: None,
-            crop_zoom: 1.0,
-            crop_x: 0.5,
-            crop_y: 0.5,
             show_name: false,
             note: "pin 1234 at the desk".into(),
             favorite: true,

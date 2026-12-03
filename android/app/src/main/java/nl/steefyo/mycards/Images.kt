@@ -27,7 +27,7 @@ object Images {
     }
 
     /** Turn a camera JPEG into an upright, reasonably sized JPEG. */
-    fun uprightJpeg(jpeg: ByteArray, rotationDegrees: Int, maxSide: Int = 2400): ByteArray {
+    fun uprightJpeg(jpeg: ByteArray, rotationDegrees: Int, maxSide: Int = 4096): ByteArray {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
         var sample = 1
@@ -50,7 +50,7 @@ object Images {
      * Read any image the photo picker returns (JPEG, HEIC, PNG, ...), apply its
      * EXIF rotation, shrink it, and hand it over as JPEG bytes for Rust.
      */
-    fun readAsJpeg(context: Context, uri: Uri, maxSide: Int = 2400): ByteArray {
+    fun readAsJpeg(context: Context, uri: Uri, maxSide: Int = 4096): ByteArray {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

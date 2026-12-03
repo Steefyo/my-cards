@@ -46,4 +46,7 @@ object Drafts {
 
     /** The photo taken with the shutter button, offered as card image. */
     var pendingPhoto: ByteArray? = null
+
+    /** Screenshot workflow only: an image to open the cropper with. */
+    var pendingCropSource: String? = null
 }

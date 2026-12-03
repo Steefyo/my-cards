@@ -77,7 +77,7 @@ pub(crate) fn crop_to_card(
     } else {
         (w_f, w_f / CARD_ASPECT)
     };
-    let zoom = zoom.clamp(1.0, 5.0);
+    let zoom = zoom.clamp(1.0, 10.0);
     cw /= zoom;
     ch /= zoom;
     let x = ((w_f - cw) * center_x.clamp(0.0, 1.0)).round() as u32;

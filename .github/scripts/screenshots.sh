@@ -5,7 +5,7 @@ APP=nl.steefyo.mywallet
 ACT=$APP/.MainActivity
 mkdir -p shots
 
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r "${RUNNER_TEMP:-android/app/build/outputs/apk/debug}/app-debug.apk"
 adb shell pm grant $APP android.permission.CAMERA || true
 
 # Clean status bar: fixed clock, full battery, no notifications.

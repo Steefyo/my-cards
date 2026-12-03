@@ -258,7 +258,7 @@ impl Wallet {
 
     pub fn delete_card(&self, id: i64) -> Result<()> {
         self.db().execute("DELETE FROM cards WHERE id = ?1", [id])?;
-        self.cleanup_backgrounds()?;
+        self.cleanup_backgrounds_older_than(std::time::Duration::ZERO)?;
         Ok(())
     }
 
@@ -338,8 +338,18 @@ impl Wallet {
     }
 
     /// Delete background files no card refers to (e.g. abandoned edits).
-    /// Returns how many were removed.
+    /// Files from the last hour are left alone: they may belong to a card
+    /// that is still being edited. Returns how many were removed.
     pub fn cleanup_backgrounds(&self) -> Result<u32> {
+        self.cleanup_backgrounds_older_than(std::time::Duration::from_secs(3600))
+    }
+}
+
+impl Wallet {
+    pub(crate) fn cleanup_backgrounds_older_than(
+        &self,
+        min_age: std::time::Duration,
+    ) -> Result<u32> {
         let used: std::collections::HashSet<String> = {
             let db = self.db();
             let mut stmt = db.prepare("SELECT background_image, background_source FROM cards")?;
@@ -360,7 +370,13 @@ impl Wallet {
         for entry in std::fs::read_dir(self.backgrounds_dir())? {
             let entry = entry?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if !used.contains(&name) {
+            let age = entry
+                .metadata()?
+                .modified()
+                .ok()
+                .and_then(|m| m.elapsed().ok())
+                .unwrap_or_default();
+            if !used.contains(&name) && age >= min_age {
                 std::fs::remove_file(entry.path())?;
                 removed += 1;
             }
@@ -517,7 +533,12 @@ mod tests {
             "originals are shrunk"
         );
 
-        assert_eq!(w.cleanup_backgrounds().unwrap(), 1);
+        assert_eq!(w.cleanup_backgrounds().unwrap(), 0, "recent files are kept");
+        assert_eq!(
+            w.cleanup_backgrounds_older_than(std::time::Duration::ZERO)
+                .unwrap(),
+            1
+        );
         assert!(Path::new(&src_path).exists(), "originals in use are kept");
         assert!(!dir.path().join("backgrounds").join(abandoned).exists());
         w.delete_card(card.id).unwrap();

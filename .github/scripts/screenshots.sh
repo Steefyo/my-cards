@@ -27,7 +27,7 @@ shot 3-card-qr 5
 adb shell am start -n $ACT --es demo_route "edit/1"
 shot 4-edit 5
 adb shell am start -n $ACT --es demo_route "edit/1?crop=true"
-shot 5-crop 6
+shot 5-crop 8
 adb shell am start -n $ACT --es demo_route "edit/-1"
 shot 6-new-card 5
 ls -la shots

@@ -62,8 +62,12 @@ fun CropDialog(
     onDone: (zoom: Float, centerX: Float, centerY: Float) -> Unit,
     onCancel: () -> Unit,
 ) {
-    val bitmap by produceState<ImageBitmap?>(null, sourcePath) {
-        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(sourcePath)?.asImageBitmap() }
+    // null = still loading; failure = the file is missing or unreadable.
+    val bitmap by produceState<Result<ImageBitmap>?>(null, sourcePath) {
+        value = withContext(Dispatchers.IO) {
+            BitmapFactory.decodeFile(sourcePath)?.asImageBitmap()?.let { Result.success(it) }
+                ?: Result.failure(IllegalStateException("unreadable"))
+        }
     }
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
@@ -74,11 +78,25 @@ fun CropDialog(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                 )
-                val img = bitmap
-                if (img == null) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                } else {
-                    Cropper(img, initialZoom, initialX, initialY, onDone, onCancel)
+                val result = bitmap
+                val img = result?.getOrNull()
+                when {
+                    result == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    img == null -> Column(
+                        Modifier.fillMaxSize().padding(32.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            "The original image is no longer available. Choose the image again to crop it.",
+                            color = Color.White,
+                            textAlign = TextAlign.Center,
+                        )
+                        Button(onClick = onCancel) { Text("Close") }
+                    }
+                    else -> Cropper(img, initialZoom, initialX, initialY, onDone, onCancel)
                 }
             }
         }

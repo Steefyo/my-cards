@@ -26,6 +26,26 @@ object Images {
         return Bitmap.createScaledBitmap(bmp, minWidth, h, true)
     }
 
+    /** Turn a camera JPEG into an upright, reasonably sized JPEG. */
+    fun uprightJpeg(jpeg: ByteArray, rotationDegrees: Int, maxSide: Int = 2400): ByteArray {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return jpeg
+        val upright = if (rotationDegrees % 360 == 0) {
+            bmp
+        } else {
+            val m = android.graphics.Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        }
+        return ByteArrayOutputStream().use { out ->
+            upright.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            out.toByteArray()
+        }
+    }
+
     /**
      * Read any image the photo picker returns (JPEG, HEIC, PNG, ...), apply its
      * EXIF rotation, shrink it, and hand it over as JPEG bytes for Rust.

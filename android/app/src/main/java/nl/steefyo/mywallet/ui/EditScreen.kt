@@ -24,10 +24,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +70,8 @@ import nl.steefyo.mywallet.core.CardDraft
 import nl.steefyo.mywallet.core.CodeFormat
 import nl.steefyo.mywallet.core.allFormats
 import nl.steefyo.mywallet.core.formatLabel
+import nl.steefyo.mywallet.core.guessFormat
+import nl.steefyo.mywallet.core.suggestStores
 import nl.steefyo.mywallet.core.textColorFor
 import nl.steefyo.mywallet.core.validateNumber
 import nl.steefyo.mywallet.wallet
@@ -82,7 +86,14 @@ private val NUMERIC = setOf(CodeFormat.EAN13, CodeFormat.EAN8, CodeFormat.UPC_A,
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack: () -> Unit) {
+fun EditScreen(
+    id: Long,
+    openCrop: Boolean,
+    onScan: () -> Unit,
+    onSaved: (Long) -> Unit,
+    onDeleted: () -> Unit,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val wallet = remember { context.wallet() }
@@ -92,21 +103,26 @@ fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack:
     var name by rememberSaveable { mutableStateOf("") }
     var number by rememberSaveable { mutableStateOf("") }
     var format by rememberSaveable { mutableStateOf(CodeFormat.EAN13) }
+    var autoFormat by rememberSaveable { mutableStateOf(isNew) }
     var color by rememberSaveable { mutableIntStateOf(PALETTE[0]) }
     var image by rememberSaveable { mutableStateOf<String?>(null) }
+    var source by rememberSaveable { mutableStateOf<String?>(null) }
+    var cropZoom by rememberSaveable { mutableFloatStateOf(1f) }
+    var cropX by rememberSaveable { mutableFloatStateOf(0.5f) }
+    var cropY by rememberSaveable { mutableFloatStateOf(0.5f) }
+    var showName by rememberSaveable { mutableStateOf(true) }
     var note by rememberSaveable { mutableStateOf("") }
     var favorite by rememberSaveable { mutableStateOf(false) }
+    var cameraPhoto by remember { mutableStateOf<ByteArray?>(null) }
 
-    // The picked photo, kept so it can be re-cropped while editing.
-    var source by remember { mutableStateOf<ByteArray?>(null) }
-    var zoom by remember { mutableFloatStateOf(1f) }
-    var centerX by remember { mutableFloatStateOf(0.5f) }
-    var centerY by remember { mutableFloatStateOf(0.5f) }
+    // A freshly picked image waiting in the cropper (not yet the card's image).
+    var cropping by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var formatMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var customColor by remember { mutableStateOf(false) }
+    var nameFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(id) {
         if (loaded) return@LaunchedEffect
@@ -114,22 +130,33 @@ fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack:
             withContext(Dispatchers.IO) { runCatching { wallet.getCard(id) }.getOrNull() }?.let { c ->
                 name = c.name; number = c.number; format = c.format
                 color = c.backgroundColor.toInt(); image = c.backgroundImage
-                note = c.note; favorite = c.favorite
+                source = c.backgroundSource
+                cropZoom = c.cropZoom; cropX = c.cropX; cropY = c.cropY
+                showName = c.showName; note = c.note; favorite = c.favorite
             }
-        } else {
-            Drafts.pendingScan?.let { number = it.number; format = it.format }
-            Drafts.pendingScan = null
         }
         loaded = true
+        if (openCrop && source != null) cropping = source
     }
 
-    fun recrop() {
-        val bytes = source ?: return
+    // Coming back from the scanner.
+    LaunchedEffect(Unit) {
+        Drafts.pendingScan?.let {
+            number = it.number
+            format = it.format
+            autoFormat = false
+        }
+        Drafts.pendingPhoto?.let { cameraPhoto = it }
+        Drafts.pendingScan = null
+        Drafts.pendingPhoto = null
+    }
+
+    fun startCrop(bytes: ByteArray) {
         scope.launch {
             busy = true
-            runCatching {
-                withContext(Dispatchers.Default) { wallet.importBackground(bytes, zoom, centerX, centerY) }
-            }.onSuccess { image = it }.onFailure { error = "Couldn't use that image: ${it.message}" }
+            runCatching { withContext(Dispatchers.Default) { wallet.saveSourceImage(bytes) } }
+                .onSuccess { cropping = it }
+                .onFailure { error = "Couldn't use that image: ${it.message}" }
             busy = false
         }
     }
@@ -137,15 +164,8 @@ fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack:
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            busy = true
             val bytes = withContext(Dispatchers.IO) { runCatching { Images.readAsJpeg(context, uri) }.getOrNull() }
-            busy = false
-            if (bytes == null) {
-                error = "Couldn't open that image"
-            } else {
-                source = bytes; zoom = 1f; centerX = 0.5f; centerY = 0.5f
-                recrop()
-            }
+            if (bytes == null) error = "Couldn't open that image" else startCrop(bytes)
         }
     }
 
@@ -155,12 +175,19 @@ fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack:
             ?: textColorFor(color.toUInt())
     }
     val numberError = remember(number, format) { if (number.isBlank()) null else validateNumber(number, format) }
-    val canSave = name.isNotBlank() && number.isNotBlank() && numberError == null && !busy
+    val suggestions = remember(name) { suggestStores(name) }
+    val nameOptional = image != null
+    val canSave = (name.isNotBlank() || nameOptional) && number.isNotBlank() && numberError == null && !busy
 
     fun save() {
         scope.launch {
             busy = true
-            val draft = CardDraft(name, number, format, color.toUInt(), image, note, favorite)
+            val draft = CardDraft(
+                name = name, number = number, format = format, backgroundColor = color.toUInt(),
+                backgroundImage = image, backgroundSource = if (image != null) source else null,
+                cropZoom = cropZoom, cropX = cropX, cropY = cropY,
+                showName = showName, note = note, favorite = favorite,
+            )
             runCatching {
                 withContext(Dispatchers.IO) { if (isNew) wallet.addCard(draft) else wallet.updateCard(id, draft) }
             }.onSuccess { card ->
@@ -176,9 +203,7 @@ fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack:
             TopAppBar(
                 title = { Text(if (isNew) "New card" else "Edit card") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                actions = {
-                    IconButton(onClick = ::save, enabled = canSave) { Icon(Icons.Filled.Check, "Save") }
-                },
+                actions = { IconButton(onClick = ::save, enabled = canSave) { Icon(Icons.Filled.Check, "Save") } },
             )
         },
     ) { padding ->
@@ -191,26 +216,50 @@ fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack:
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             CardFace(
-                name = name.ifBlank { "Card name" },
+                name = if (image == null) name.ifBlank { "Card name" } else name,
                 backgroundColor = color.toUInt(),
                 backgroundPath = imagePath,
                 textColor = textColor,
                 favorite = favorite,
+                showName = showName,
                 modifier = Modifier.fillMaxWidth(0.75f).align(Alignment.CenterHorizontally),
             )
 
+            // ---- Name, with store suggestions
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
-                label = { Text("Name (e.g. Albert Heijn)") },
+                onValueChange = { name = it; nameFocused = true },
+                label = { Text(if (nameOptional) "Name (optional)" else "Name") },
+                placeholder = { Text("e.g. Albert Heijn") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (nameFocused && suggestions.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(suggestions) { store ->
+                        AssistChip(
+                            onClick = {
+                                name = store.name
+                                if (image == null) color = store.color.toInt()
+                                nameFocused = false
+                            },
+                            label = { Text(store.name) },
+                            leadingIcon = {
+                                Box(Modifier.size(14.dp).background(store.color.toColor(), CircleShape))
+                            },
+                        )
+                    }
+                }
+            }
 
+            // ---- Number + scan
             OutlinedTextField(
                 value = number,
-                onValueChange = { number = it },
+                onValueChange = {
+                    number = it
+                    if (autoFormat) format = guessFormat(it)
+                },
                 label = { Text("Card number") },
                 singleLine = true,
                 isError = numberError != null,
@@ -220,26 +269,70 @@ fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack:
                     null
                 },
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = if (format in NUMERIC) KeyboardType.Number else KeyboardType.Ascii,
+                    keyboardType = if (autoFormat || format in NUMERIC) KeyboardType.Number else KeyboardType.Ascii,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            Box {
-                OutlinedButton(onClick = { formatMenu = true }) { Text("Barcode type: ${formatLabel(format)}") }
-                DropdownMenu(expanded = formatMenu, onDismissRequest = { formatMenu = false }) {
-                    allFormats().forEach { f ->
-                        DropdownMenuItem(text = { Text(formatLabel(f)) }, onClick = { format = f; formatMenu = false })
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(onClick = onScan) { Text("Scan with camera") }
+                Box {
+                    TextButton(onClick = { formatMenu = true }) {
+                        Text(formatLabel(format) + if (autoFormat) " (auto)" else "")
+                    }
+                    DropdownMenu(expanded = formatMenu, onDismissRequest = { formatMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Automatic") },
+                            onClick = { autoFormat = true; format = guessFormat(number); formatMenu = false },
+                        )
+                        allFormats().forEach { f ->
+                            DropdownMenuItem(
+                                text = { Text(formatLabel(f)) },
+                                onClick = { format = f; autoFormat = false; formatMenu = false },
+                            )
+                        }
                     }
                 }
             }
 
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Note (optional)") },
+                placeholder = { Text("PIN, member number, expiry date…") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             HorizontalDivider()
             Text("Look", style = MaterialTheme.typography.titleMedium)
 
+            cameraPhoto?.let { photo ->
+                OutlinedButton(onClick = { cameraPhoto = null; startCrop(photo) }) {
+                    Text("Use the photo you just took")
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Text(if (image == null) "Choose image" else "Other image") }
+                if (image != null && source != null) {
+                    TextButton(onClick = { cropping = source }) { Text("Crop") }
+                }
+                if (image != null) {
+                    TextButton(onClick = { image = null; source = null }) { Text("Remove") }
+                }
+            }
+            if (image != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Show name on card", modifier = Modifier.weight(1f))
+                    Switch(checked = showName, onCheckedChange = { showName = it })
+                }
+            }
+
+            Text(if (image == null) "Colour" else "Colour (shown while the image loads)", style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(PALETTE) { c ->
-                    val selected = image == null && c == color
+                    val selected = c == color
                     Box(
                         Modifier
                             .size(40.dp)
@@ -249,39 +342,16 @@ fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack:
                                 if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                 CircleShape,
                             )
-                            .clickable { color = c; image = null; source = null },
+                            .clickable { color = c },
                     )
                 }
             }
             TextButton(onClick = { customColor = !customColor }) {
                 Text(if (customColor) "Hide custom colour" else "Custom colour…")
             }
-            if (customColor) {
-                ColorSliders(color) { color = it; image = null; source = null }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }) { Text(if (image == null) "Use your own image" else "Change image") }
-                if (image != null) {
-                    TextButton(onClick = { image = null; source = null }) { Text("Remove image") }
-                }
-            }
-            if (source != null) {
-                Text("Position the image", style = MaterialTheme.typography.labelLarge)
-                LabeledSlider("Zoom", zoom, 1f..3f, { zoom = it }, ::recrop)
-                LabeledSlider("Left ↔ right", centerX, 0f..1f, { centerX = it }, ::recrop)
-                LabeledSlider("Top ↕ bottom", centerY, 0f..1f, { centerY = it }, ::recrop)
-            }
+            if (customColor) ColorSliders(color) { color = it }
 
             HorizontalDivider()
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Note (optional)") },
-                modifier = Modifier.fillMaxWidth(),
-            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Favourite", modifier = Modifier.weight(1f))
                 Switch(checked = favorite, onCheckedChange = { favorite = it })
@@ -300,10 +370,37 @@ fun EditScreen(id: Long, onSaved: (Long) -> Unit, onDeleted: () -> Unit, onBack:
         }
     }
 
+    cropping?.let { src ->
+        val path = remember(src) { runCatching { wallet.backgroundPath(src) }.getOrNull() }
+        if (path != null) {
+            val reopening = src == source
+            CropDialog(
+                sourcePath = path,
+                initialZoom = if (reopening) cropZoom else 1f,
+                initialX = if (reopening) cropX else 0.5f,
+                initialY = if (reopening) cropY else 0.5f,
+                onCancel = { cropping = null },
+                onDone = { z, x, y ->
+                    cropping = null
+                    scope.launch {
+                        busy = true
+                        runCatching { withContext(Dispatchers.Default) { wallet.cropSource(src, z, x, y) } }
+                            .onSuccess {
+                                image = it; source = src
+                                cropZoom = z; cropX = x; cropY = y
+                            }
+                            .onFailure { error = "Couldn't crop: ${it.message}" }
+                        busy = false
+                    }
+                },
+            )
+        }
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete ${name.ifBlank { "this card" }}?") },
+            title = { Text("Delete ${displayName(name)}?") },
             text = { Text("This removes the card from the app and its widgets.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -326,11 +423,10 @@ private fun LabeledSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     onChange: (Float) -> Unit,
-    onDone: () -> Unit,
 ) {
     Column {
         Text(label, style = MaterialTheme.typography.bodySmall)
-        Slider(value = value, onValueChange = onChange, valueRange = range, onValueChangeFinished = onDone)
+        Slider(value = value, onValueChange = onChange, valueRange = range)
     }
 }
 
@@ -339,7 +435,7 @@ private fun ColorSliders(color: Int, onChange: (Int) -> Unit) {
     val hsv = remember(color) { FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) } }
     fun emit(h: Float = hsv[0], s: Float = hsv[1], v: Float = hsv[2]) =
         onChange(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)))
-    LabeledSlider("Hue", hsv[0], 0f..359f, { emit(h = it) }, {})
-    LabeledSlider("Saturation", hsv[1], 0f..1f, { emit(s = it) }, {})
-    LabeledSlider("Brightness", hsv[2], 0f..1f, { emit(v = it) }, {})
+    LabeledSlider("Hue", hsv[0], 0f..359f) { emit(h = it) }
+    LabeledSlider("Saturation", hsv[1], 0f..1f) { emit(s = it) }
+    LabeledSlider("Brightness", hsv[2], 0f..1f) { emit(v = it) }
 }

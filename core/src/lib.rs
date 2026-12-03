@@ -12,7 +12,7 @@ mod store;
 
 pub use barcode::{BarcodeMatrix, ScanResult, decode_image, decode_luma, render_barcode};
 pub use imaging::text_color_for;
-pub use model::{Card, CardDraft, CodeFormat};
+pub use model::{Card, CardDraft, CodeFormat, StoreSuggestion, guess_format, suggest_stores};
 pub use store::Wallet;
 
 uniffi::setup_scaffolding!();

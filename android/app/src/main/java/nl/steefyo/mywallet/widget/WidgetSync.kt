@@ -29,6 +29,7 @@ val REVISION_KEY = longPreferencesKey("revision")
 class WidgetCard(
     val id: Long,
     val name: String,
+    val showName: Boolean,
     val background: Int,
     val text: Int,
     val bitmap: Bitmap?,
@@ -38,7 +39,7 @@ class WidgetCard(
             val bmp = card.backgroundImage?.let { name ->
                 runCatching { context.wallet().backgroundPath(name) }.getOrNull()?.let { Images.loadFile(it, width, config) }
             }
-            return WidgetCard(card.id, card.name, card.backgroundColor.toInt(), card.textColor.toInt(), bmp)
+            return WidgetCard(card.id, card.name, card.showName, card.backgroundColor.toInt(), card.textColor.toInt(), bmp)
         }
     }
 }

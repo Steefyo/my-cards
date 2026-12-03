@@ -10,7 +10,9 @@ use crate::imaging::{crop_to_card, encode_jpeg, text_color_for, text_color_for_i
 use crate::model::{Card, CardDraft, CodeFormat};
 use crate::{Result, WalletError};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
+/// Originals are kept at most this big; plenty for re-cropping a card.
+const SOURCE_MAX_SIDE: u32 = 2400;
 const BACKGROUNDS: &str = "backgrounds";
 
 pub(crate) fn now_ms() -> i64 {
@@ -29,7 +31,8 @@ pub struct Wallet {
 }
 
 const CARD_COLUMNS: &str = "id, name, number, format, background_color, background_image, \
-    text_color, note, favorite, use_count, last_used, created";
+    text_color, note, favorite, use_count, last_used, created, show_name, background_source, \
+    crop_zoom, crop_x, crop_y";
 
 fn card_from_row(row: &Row) -> rusqlite::Result<Card> {
     Ok(Card {
@@ -45,6 +48,11 @@ fn card_from_row(row: &Row) -> rusqlite::Result<Card> {
         use_count: row.get(9)?,
         last_used: row.get(10)?,
         created: row.get(11)?,
+        show_name: row.get(12)?,
+        background_source: row.get(13)?,
+        crop_zoom: row.get::<_, f64>(14)? as f32,
+        crop_x: row.get::<_, f64>(15)? as f32,
+        crop_y: row.get::<_, f64>(16)? as f32,
     })
 }
 
@@ -114,6 +122,15 @@ impl Wallet {
                 );",
             )?;
         }
+        if version < 2 {
+            conn.execute_batch(
+                "ALTER TABLE cards ADD COLUMN show_name INTEGER NOT NULL DEFAULT 1;
+                 ALTER TABLE cards ADD COLUMN background_source TEXT;
+                 ALTER TABLE cards ADD COLUMN crop_zoom REAL NOT NULL DEFAULT 1.0;
+                 ALTER TABLE cards ADD COLUMN crop_x REAL NOT NULL DEFAULT 0.5;
+                 ALTER TABLE cards ADD COLUMN crop_y REAL NOT NULL DEFAULT 0.5;",
+            )?;
+        }
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -135,8 +152,9 @@ impl Wallet {
             let db = self.db();
             db.execute(
                 "INSERT INTO cards (name, number, format, background_color, background_image,
-                    text_color, note, favorite, created)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    text_color, note, favorite, created, show_name, background_source,
+                    crop_zoom, crop_x, crop_y)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     draft.name.trim(),
                     normalize_number(&draft.number, draft.format),
@@ -147,6 +165,11 @@ impl Wallet {
                     draft.note,
                     draft.favorite,
                     created,
+                    draft.show_name,
+                    draft.background_source,
+                    draft.crop_zoom as f64,
+                    draft.crop_x as f64,
+                    draft.crop_y as f64,
                 ],
             )?;
             db.last_insert_rowid()
@@ -175,9 +198,9 @@ impl Wallet {
         Self::open_at(Path::new(&data_dir))
     }
 
-    /// All cards: favourites first, then alphabetical.
+    /// All cards: favourites first, then alphabetical (unnamed cards last).
     pub fn list_cards(&self) -> Result<Vec<Card>> {
-        self.query_cards("favorite DESC, name COLLATE NOCASE, id")
+        self.query_cards("favorite DESC, name = '', name COLLATE NOCASE, id")
     }
 
     /// Cards ordered by how often/recently they're opened (for shortcuts).
@@ -206,7 +229,9 @@ impl Wallet {
         let text_color = self.compute_text_color(&draft);
         let changed = self.db().execute(
             "UPDATE cards SET name = ?1, number = ?2, format = ?3, background_color = ?4,
-                background_image = ?5, text_color = ?6, note = ?7, favorite = ?8
+                background_image = ?5, text_color = ?6, note = ?7, favorite = ?8,
+                show_name = ?10, background_source = ?11, crop_zoom = ?12, crop_x = ?13,
+                crop_y = ?14
              WHERE id = ?9",
             params![
                 draft.name.trim(),
@@ -218,6 +243,11 @@ impl Wallet {
                 draft.note,
                 draft.favorite,
                 id,
+                draft.show_name,
+                draft.background_source,
+                draft.crop_zoom as f64,
+                draft.crop_x as f64,
+                draft.crop_y as f64,
             ],
         )?;
         if changed == 0 {
@@ -263,6 +293,33 @@ impl Wallet {
         self.write_background(&encode_jpeg(&card)?)
     }
 
+    /// Store an original photo (shrunk to a sensible size) so it can be cropped,
+    /// and re-cropped later. Returns its file name for `background_source`.
+    pub fn save_source_image(&self, image_bytes: Vec<u8>) -> Result<String> {
+        let img = image::load_from_memory(&image_bytes)?;
+        let img = if img.width().max(img.height()) > SOURCE_MAX_SIDE {
+            img.thumbnail(SOURCE_MAX_SIDE, SOURCE_MAX_SIDE)
+        } else {
+            img
+        };
+        self.write_background(&encode_jpeg(&img)?)
+    }
+
+    /// Make a card background from a stored original. Returns the new
+    /// background's file name for `background_image`.
+    pub fn crop_source(
+        &self,
+        source: String,
+        zoom: f32,
+        center_x: f32,
+        center_y: f32,
+    ) -> Result<String> {
+        let path = self.background_path(source)?;
+        let img = image::open(path)?;
+        let card = crop_to_card(&img, zoom, center_x, center_y);
+        self.write_background(&encode_jpeg(&card)?)
+    }
+
     /// Absolute path of a stored background image.
     pub fn background_path(&self, name: String) -> Result<String> {
         let name = Self::safe_name(&name)?;
@@ -285,10 +342,19 @@ impl Wallet {
     pub fn cleanup_backgrounds(&self) -> Result<u32> {
         let used: std::collections::HashSet<String> = {
             let db = self.db();
-            let mut stmt = db
-                .prepare("SELECT background_image FROM cards WHERE background_image IS NOT NULL")?;
-            stmt.query_map([], |r| r.get::<_, String>(0))?
-                .collect::<rusqlite::Result<_>>()?
+            let mut stmt = db.prepare("SELECT background_image, background_source FROM cards")?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, Option<String>>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            rows.into_iter()
+                .flat_map(|(a, b)| [a, b])
+                .flatten()
+                .collect()
         };
         let mut removed = 0;
         for entry in std::fs::read_dir(self.backgrounds_dir())? {
@@ -314,6 +380,11 @@ mod tests {
             format: CodeFormat::Ean13,
             background_color: 0xFF00529B,
             background_image: None,
+            background_source: None,
+            crop_zoom: 1.0,
+            crop_x: 0.5,
+            crop_y: 0.5,
+            show_name: true,
             note: String::new(),
             favorite: false,
         }
@@ -370,6 +441,39 @@ mod tests {
         assert_eq!(w.list_cards().unwrap().len(), 2);
     }
 
+    fn png_bytes(w: u32, h: u32) -> Vec<u8> {
+        let img = image::RgbImage::from_pixel(w, h, image::Rgb([30, 60, 90]));
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn migrates_v1_database() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let conn = Connection::open(dir.path().join("wallet.db")).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE cards (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                 number TEXT NOT NULL, format TEXT NOT NULL, background_color INTEGER NOT NULL,
+                 background_image TEXT, text_color INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '',
+                 favorite INTEGER NOT NULL DEFAULT 0, use_count INTEGER NOT NULL DEFAULT 0,
+                 last_used INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+                 INSERT INTO cards (name, number, format, background_color, text_color, created)
+                 VALUES ('Old', '123', 'code128', 4278190080, 4294967295, 1);
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        }
+        let w = Wallet::open(dir.path().to_string_lossy().into()).unwrap();
+        let c = &w.list_cards().unwrap()[0];
+        assert_eq!(c.name, "Old");
+        assert!(c.show_name);
+        assert_eq!(c.crop_zoom, 1.0);
+    }
+
     #[test]
     fn backgrounds() {
         let dir = tempfile::tempdir().unwrap();
@@ -392,7 +496,29 @@ mod tests {
         assert_eq!(image::image_dimensions(&path).unwrap(), (1012, 638));
         assert!(w.background_path("../wallet.db".into()).is_err());
 
+        // Original kept for re-cropping, crop settings stored.
+        let source = w.save_source_image(png_bytes(3000, 1000)).unwrap();
+        let cropped = w.crop_source(source.clone(), 2.0, 0.0, 1.0).unwrap();
+        let mut d2 = draft("Logo only", "4006381333931");
+        d2.name = String::new();
+        d2.show_name = false;
+        d2.background_image = Some(cropped.clone());
+        d2.background_source = Some(source.clone());
+        d2.crop_zoom = 2.0;
+        d2.crop_x = 0.0;
+        d2.crop_y = 1.0;
+        let c2 = w.add_card(d2).unwrap();
+        assert!(!c2.show_name);
+        assert_eq!((c2.crop_zoom, c2.crop_x, c2.crop_y), (2.0, 0.0, 1.0));
+        let src_path = w.background_path(source).unwrap();
+        assert_eq!(
+            image::image_dimensions(&src_path).unwrap(),
+            (2400, 800),
+            "originals are shrunk"
+        );
+
         assert_eq!(w.cleanup_backgrounds().unwrap(), 1);
+        assert!(Path::new(&src_path).exists(), "originals in use are kept");
         assert!(!dir.path().join("backgrounds").join(abandoned).exists());
         w.delete_card(card.id).unwrap();
         assert!(!Path::new(&path).exists());

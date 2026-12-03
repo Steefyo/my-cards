@@ -57,12 +57,12 @@ private fun CardTile(card: WidgetCard, modifier: GlanceModifier, context: Contex
         card.bitmap?.let {
             Image(
                 provider = ImageProvider(it),
-                contentDescription = card.name,
+                contentDescription = card.name.ifBlank { "Card" },
                 contentScale = ContentScale.Crop,
                 modifier = GlanceModifier.fillMaxSize(),
             )
         }
-        Text(
+        if (card.showName && card.name.isNotBlank()) Text(
             card.name,
             maxLines = 1,
             style = TextStyle(

@@ -32,6 +32,12 @@ struct BackupCard {
     favorite: bool,
     #[serde(default)]
     created: i64,
+    #[serde(default = "yes")]
+    show_name: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn backup_err(e: impl std::fmt::Display) -> WalletError {
@@ -62,6 +68,7 @@ impl Wallet {
                 note: card.note,
                 favorite: card.favorite,
                 created: card.created,
+                show_name: card.show_name,
             });
         }
         let file = BackupFile {
@@ -106,6 +113,13 @@ impl Wallet {
                 format: c.format,
                 background_color: c.background_color,
                 background_image,
+                // Originals aren't in backups (to keep them small), so the
+                // imported card can't be re-cropped; picking the image again can.
+                background_source: None,
+                crop_zoom: 1.0,
+                crop_x: 0.5,
+                crop_y: 0.5,
+                show_name: c.show_name,
                 note: c.note,
                 favorite: c.favorite,
             };
@@ -143,6 +157,11 @@ mod tests {
             format: CodeFormat::Code128,
             background_color: 0xFF336699,
             background_image: Some(bg),
+            background_source: None,
+            crop_zoom: 1.0,
+            crop_x: 0.5,
+            crop_y: 0.5,
+            show_name: false,
             note: "pin 1234 at the desk".into(),
             favorite: true,
         })
@@ -156,6 +175,7 @@ mod tests {
         let cards = w2.list_cards().unwrap();
         assert_eq!(cards[0].name, "Bibliotheek");
         assert!(cards[0].favorite);
+        assert!(!cards[0].show_name);
         assert_eq!(cards[0].text_color, 0xFFFFFFFF);
         let path = w2
             .background_path(cards[0].background_image.clone().unwrap())

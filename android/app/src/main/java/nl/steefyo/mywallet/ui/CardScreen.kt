@@ -69,7 +69,7 @@ fun CardScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(card?.name ?: "") },
+                title = { Text(card?.let { displayName(it.name) } ?: "") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },

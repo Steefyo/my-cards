@@ -53,6 +53,9 @@ import nl.steefyo.mywallet.core.formatIs2d
 import nl.steefyo.mywallet.core.renderBarcode
 import nl.steefyo.mywallet.wallet
 
+/** What to call a card in lists and titles when it has no name. */
+fun displayName(name: String): String = name.ifBlank { "Card" }
+
 /** Bank-card proportions (85.6 × 54 mm). */
 const val CARD_ASPECT = 85.6f / 53.98f
 
@@ -74,6 +77,7 @@ fun CardFace(
     textColor: UInt,
     modifier: Modifier = Modifier,
     favorite: Boolean = false,
+    showName: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
     val image by produceState<ImageBitmap?>(null, backgroundPath) {
@@ -93,7 +97,7 @@ fun CardFace(
         image?.let {
             Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        Text(
+        if (showName && name.isNotBlank()) Text(
             name,
             color = textColor.toColor(),
             style = MaterialTheme.typography.titleMedium.copy(
@@ -121,7 +125,7 @@ fun CardFace(card: Card, modifier: Modifier = Modifier, onClick: (() -> Unit)? =
     val path = remember(card.backgroundImage) {
         card.backgroundImage?.let { runCatching { context.wallet().backgroundPath(it) }.getOrNull() }
     }
-    CardFace(card.name, card.backgroundColor, path, card.textColor, modifier, card.favorite, onClick)
+    CardFace(card.name, card.backgroundColor, path, card.textColor, modifier, card.favorite, card.showName, onClick)
 }
 
 fun BarcodeMatrix.toBitmap(): Bitmap {

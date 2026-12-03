@@ -7,6 +7,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,13 +27,14 @@ import nl.steefyo.mywallet.ui.WalletTheme
 
 class MainActivity : ComponentActivity() {
     private val openCard = MutableStateFlow<Long?>(null)
+    private val openRoute = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         setContent {
-            WalletTheme { AppNav(openCard) }
+            WalletTheme { AppNav(openCard, openRoute) }
         }
     }
 
@@ -43,6 +46,13 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         val id = intent?.getLongExtra(EXTRA_CARD_ID, -1L) ?: -1L
         if (id >= 0) openCard.value = id
+        // Used by the screenshot workflow (see .github/workflows/screenshots.yml).
+        if (intent?.getBooleanExtra(DemoData.EXTRA_SEED, false) == true) {
+            lifecycleScope.launch { DemoData.seedIfEmpty(this@MainActivity) }
+        }
+        intent?.getStringExtra(DemoData.EXTRA_ROUTE)?.let { route ->
+            if (DemoData.isAllowedRoute(route)) openRoute.value = route
+        }
     }
 
     companion object {
@@ -59,14 +69,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AppNav(openCard: MutableStateFlow<Long?>) {
+private fun AppNav(openCard: MutableStateFlow<Long?>, openRoute: MutableStateFlow<String?>) {
     val nav = rememberNavController()
 
     NavHost(navController = nav, startDestination = "home") {
         composable("home") {
             HomeScreen(
                 onOpen = { id -> nav.navigate("card/$id") },
-                onAdd = { nav.navigate("scan") },
+                onAdd = { nav.navigate("edit/-1") },
             )
         }
         composable(
@@ -80,24 +90,19 @@ private fun AppNav(openCard: MutableStateFlow<Long?>) {
             )
         }
         composable("scan") {
-            ScanScreen(
-                onResult = { scan ->
-                    Drafts.pendingScan = scan
-                    nav.navigate("edit/-1") { popUpTo("scan") { inclusive = true } }
-                },
-                onManual = {
-                    Drafts.pendingScan = null
-                    nav.navigate("edit/-1") { popUpTo("scan") { inclusive = true } }
-                },
-                onBack = { nav.popBackStack() },
-            )
+            ScanScreen(onBack = { nav.popBackStack() })
         }
         composable(
-            "edit/{id}",
-            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            "edit/{id}?crop={crop}",
+            arguments = listOf(
+                navArgument("id") { type = NavType.LongType },
+                navArgument("crop") { type = NavType.BoolType; defaultValue = false },
+            ),
         ) { entry ->
             EditScreen(
                 id = entry.arguments?.getLong("id") ?: -1L,
+                openCrop = entry.arguments?.getBoolean("crop") ?: false,
+                onScan = { nav.navigate("scan") },
                 onSaved = { id -> nav.navigate("card/$id") { popUpTo("home") } },
                 onDeleted = { nav.popBackStack("home", inclusive = false) },
                 onBack = { nav.popBackStack() },
@@ -111,5 +116,11 @@ private fun AppNav(openCard: MutableStateFlow<Long?>) {
         val id = pending ?: return@LaunchedEffect
         nav.navigate("card/$id") { popUpTo("home") }
         openCard.value = null
+    }
+    val route by openRoute.collectAsState()
+    LaunchedEffect(route) {
+        val r = route ?: return@LaunchedEffect
+        nav.navigate(r) { popUpTo("home") }
+        openRoute.value = null
     }
 }

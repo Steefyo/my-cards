@@ -36,7 +36,10 @@ object Cards {
     }
 }
 
-/** Hand-off from the scan screen to the edit screen. */
+/** Hand-off from the scan screen back to the edit screen. */
 object Drafts {
     var pendingScan: ScanResult? = null
+
+    /** The photo taken with the shutter button, offered as card image. */
+    var pendingPhoto: ByteArray? = null
 }

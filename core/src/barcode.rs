@@ -186,10 +186,50 @@ fn decode_any_orientation(
     decode_once(rot, rw, rh, try_harder).and_then(to_scan)
 }
 
+fn downscale(luma: &[u8], width: u32, height: u32, factor: u32) -> (Vec<u8>, u32, u32) {
+    let (w, h) = (width / factor, height / factor);
+    let img =
+        image::GrayImage::from_raw(width, height, luma.to_vec()).expect("buffer size checked");
+    let small = image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle);
+    (small.into_raw(), w, h)
+}
+
+/// Try a frame at several scales. Camera frames are usually slightly out of
+/// focus; shrinking them sharpens the bar edges, so ½ scale goes first (it is
+/// also the fastest), then full size for small barcodes, then ¼ for very blurry ones.
+fn decode_multiscale(
+    luma: Vec<u8>,
+    width: u32,
+    height: u32,
+    try_harder: bool,
+) -> Option<ScanResult> {
+    if width >= 320 && height >= 320 {
+        let (half, hw, hh) = downscale(&luma, width, height, 2);
+        if let Some(r) = decode_any_orientation(half, hw, hh, try_harder) {
+            return Some(r);
+        }
+    }
+    if let Some(r) = decode_any_orientation(luma.clone(), width, height, try_harder) {
+        return Some(r);
+    }
+    if width >= 640 && height >= 640 {
+        let (quarter, qw, qh) = downscale(&luma, width, height, 4);
+        return decode_any_orientation(quarter, qw, qh, try_harder);
+    }
+    None
+}
+
 /// Decode a camera frame (the Y plane of a YUV image). `row_stride` may be
-/// larger than `width`; padding is stripped here.
+/// larger than `width`; padding is stripped here. `try_harder` is slower but
+/// finds more; the app uses it every few frames and when you tap the shutter.
 #[uniffi::export]
-pub fn decode_luma(luma: Vec<u8>, width: u32, height: u32, row_stride: u32) -> Option<ScanResult> {
+pub fn decode_luma(
+    luma: Vec<u8>,
+    width: u32,
+    height: u32,
+    row_stride: u32,
+    try_harder: bool,
+) -> Option<ScanResult> {
     if width == 0 || height == 0 || row_stride < width {
         return None;
     }
@@ -209,7 +249,7 @@ pub fn decode_luma(luma: Vec<u8>, width: u32, height: u32, row_stride: u32) -> O
         }
         p
     };
-    decode_any_orientation(packed, width, height, false)
+    decode_multiscale(packed, width, height, try_harder)
 }
 
 /// Decode a barcode from a photo or screenshot (JPEG/PNG/WebP bytes).
@@ -224,7 +264,7 @@ pub fn decode_image(bytes: Vec<u8>) -> Result<Option<ScanResult>> {
     for candidate in candidates {
         let luma = candidate.to_luma8();
         let (w, h) = luma.dimensions();
-        if let Some(r) = decode_any_orientation(luma.into_raw(), w, h, true) {
+        if let Some(r) = decode_multiscale(luma.into_raw(), w, h, true) {
             return Ok(Some(r));
         }
     }
@@ -313,7 +353,71 @@ mod tests {
             padded.extend_from_slice(&rot[y * rw as usize..(y + 1) * rw as usize]);
             padded.extend(std::iter::repeat_n(255u8, 16));
         }
-        let r = decode_luma(padded, rw, rh, stride).expect("decode rotated frame");
+        let r = decode_luma(padded, rw, rh, stride, false).expect("decode rotated frame");
         assert_eq!(r.number, "4006381333931");
+    }
+}
+
+#[cfg(test)]
+mod camera_like {
+    use super::*;
+
+    /// A barcode as a phone camera sees it: small in a big frame, blurred,
+    /// low contrast, noisy, rotated 90° (portrait phone, landscape sensor).
+    pub(crate) fn camera_frame(
+        number: &str,
+        format: CodeFormat,
+        module_px: u32,
+        blur: f32,
+    ) -> (Vec<u8>, u32, u32) {
+        let m = render_barcode(number.into(), format).unwrap();
+        let (fw, fh) = (1280u32, 720u32);
+        let bar_h = if m.height == 1 {
+            m.width * module_px / 3
+        } else {
+            m.height * module_px
+        };
+        let mut img = image::GrayImage::from_pixel(fw, fh, image::Luma([170]));
+        let ox = (fw - m.width * module_px) / 2;
+        let oy = (fh - bar_h) / 2;
+        for y in 0..bar_h {
+            for x in 0..m.width * module_px {
+                let my = if m.height == 1 { 0 } else { y / module_px };
+                let dark = m.modules[(my * m.width + x / module_px) as usize] == 1;
+                img.put_pixel(ox + x, oy + y, image::Luma([if dark { 60 } else { 200 }]));
+            }
+        }
+        let mut img = image::imageops::blur(&img, blur);
+        let mut seed = 12345u32;
+        for p in img.pixels_mut() {
+            seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+            let n = ((seed >> 16) % 31) as i32 - 15;
+            p[0] = (p[0] as i32 + n).clamp(0, 255) as u8;
+        }
+        let (rot, rw, rh) = rotate90(img.as_raw(), fw, fh);
+        (rot, rw, rh)
+    }
+
+    #[test]
+    fn reads_blurry_camera_frames() {
+        let mut fast_ok = 0;
+        let mut total = 0;
+        for (fmt, num) in [
+            (CodeFormat::Ean13, "262012345678"),
+            (CodeFormat::Code128, "1234567890123456"),
+        ] {
+            for module_px in [3u32, 5, 8] {
+                for blur in [1.5f32, 2.5] {
+                    let (f, w, h) = camera_frame(num, fmt, module_px, blur);
+                    let fast = decode_luma(f.clone(), w, h, w, false).is_some();
+                    let hard = decode_luma(f, w, h, w, true).is_some();
+                    println!("{fmt:?} module={module_px}px blur={blur}: fast={fast} harder={hard}");
+                    total += 1;
+                    fast_ok += fast as u32;
+                }
+            }
+        }
+        // Before multi-scale decoding the fast path read 3 of these 12.
+        assert!(fast_ok >= 9, "only {fast_ok}/{total} blurry frames decoded");
     }
 }

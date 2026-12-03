@@ -11,16 +11,18 @@ val coreDir = rootDir.resolve("../core")
 val rustJniDir = layout.buildDirectory.dir("rustJniLibs")
 val bindingsDir = layout.buildDirectory.dir("generated/uniffi")
 
+// Phones are arm64. Add x86_64 for the emulator: ./gradlew assembleDebug -PrustAbis=arm64-v8a,x86_64
+val rustAbis = (findProperty("rustAbis") as String? ?: "arm64-v8a").split(",").map { it.trim() }
+val rustTriples = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android")
+
 val cargoBuild by tasks.registering(Exec::class) {
     group = "rust"
-    description = "Build the Rust core for Android (arm64)"
+    description = "Build the Rust core for Android"
     workingDir(coreDir)
     commandLine(
-        "cargo", "ndk",
-        "-t", "arm64-v8a",
-        "--platform", "31",
-        "-o", rustJniDir.get().asFile.absolutePath,
-        "build", "--release",
+        listOf("cargo", "ndk") +
+            rustAbis.flatMap { listOf("-t", it) } +
+            listOf("--platform", "31", "-o", rustJniDir.get().asFile.absolutePath, "build", "--release"),
     )
 }
 
@@ -32,7 +34,7 @@ val uniffiBindings by tasks.registering(Exec::class) {
     commandLine(
         "cargo", "run", "--bin", "uniffi-bindgen", "--",
         "generate",
-        "--library", "target/aarch64-linux-android/release/libwallet_core.so",
+        "--library", "target/${rustTriples.getValue(rustAbis.first())}/release/libwallet_core.so",
         "--language", "kotlin",
         "--config", "uniffi.toml",
         "--out-dir", bindingsDir.get().asFile.absolutePath,

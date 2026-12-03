@@ -21,7 +21,7 @@ class FavoriteTileService : TileService() {
         super.onStartListening()
         val card = pick()
         qsTile?.apply {
-            label = card?.name ?: "My Wallet"
+            label = card?.name?.ifBlank { "Card" } ?: "My Wallet"
             subtitle = if (card != null) "Show card" else "No cards yet"
             state = Tile.STATE_INACTIVE
             updateTile()

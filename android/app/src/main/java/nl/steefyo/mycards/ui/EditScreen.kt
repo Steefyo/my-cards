@@ -156,7 +156,7 @@ fun EditScreen(
         loaded = true
         // Screenshot workflow: open the cropper on a prepared sample image.
         if (openCrop) Drafts.pendingCropSource?.let { cropping = it; Drafts.pendingCropSource = null }
-        if (openColor) { delay(300); colorSection.bringIntoView() }
+        if (openColor) { delay(600); colorSection.bringIntoView() }
     }
 
     // Coming back from the scanner.
@@ -369,55 +369,61 @@ fun EditScreen(
                 }
             }
 
-            // Live preview right next to the colours, so you see changes without scrolling up.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.bringIntoViewRequester(colorSection),
+            // The whole colour block (preview, palette, sliders) scrolls into view
+            // together, so you see the card change while you drag.
+            Column(
+                Modifier.bringIntoViewRequester(colorSection),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                CardFace(
-                    name = name.ifBlank { "Card name" },
-                    backgroundColor = color.toUInt(),
-                    backgroundPath = null,
-                    textColor = textColorFor(color.toUInt()),
-                    showName = true,
-                    modifier = Modifier.width(150.dp),
-                )
-                Column {
-                    Text("Colour", style = MaterialTheme.typography.labelLarge)
-                    Text(
-                        "#%06X".format(color and 0xFFFFFF),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                // Live preview right next to the colours, so you see changes without scrolling up.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    CardFace(
+                        name = name.ifBlank { "Card name" },
+                        backgroundColor = color.toUInt(),
+                        backgroundPath = null,
+                        textColor = textColorFor(color.toUInt()),
+                        showName = true,
+                        modifier = Modifier.width(150.dp),
                     )
-                    if (image != null) {
-                        Text("Shown while the image loads", style = MaterialTheme.typography.bodySmall)
+                    Column {
+                        Text("Colour", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "#%06X".format(color and 0xFFFFFF),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        if (image != null) {
+                            Text("Shown while the image loads", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(PALETTE) { c ->
-                    val selected = c == color
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .background(Color(c), CircleShape)
-                            .border(
-                                if (selected) 3.dp else 1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                CircleShape,
-                            )
-                            .clickable { color = c },
-                    )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(PALETTE) { c ->
+                        val selected = c == color
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .background(Color(c), CircleShape)
+                                .border(
+                                    if (selected) 3.dp else 1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    CircleShape,
+                                )
+                                .clickable { color = c },
+                        )
+                    }
                 }
+                TextButton(onClick = {
+                    customColor = !customColor
+                    if (customColor) scope.launch { delay(100); colorSection.bringIntoView() }
+                }) {
+                    Text(if (customColor) "Hide custom colour" else "Custom colour…")
+                }
+                if (customColor) ColorSliders(color) { color = it }
             }
-            TextButton(onClick = {
-                customColor = !customColor
-                if (customColor) scope.launch { delay(100); colorSection.bringIntoView() }
-            }) {
-                Text(if (customColor) "Hide custom colour" else "Custom colour…")
-            }
-            if (customColor) ColorSliders(color) { color = it }
 
             HorizontalDivider()
             Row(verticalAlignment = Alignment.CenterVertically) {

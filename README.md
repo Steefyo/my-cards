@@ -8,6 +8,7 @@ An Android app for loyalty cards where every card looks the way you want: your o
   <img src="docs/screenshots/new-card.png" width="24%" alt="Adding a card">
   <img src="docs/screenshots/edit.png" width="24%" alt="Editing a card">
   <img src="docs/screenshots/crop.png" width="24%" alt="Cropping your own image">
+  <img src="docs/screenshots/colour.png" width="24%" alt="Picking a colour with a live preview">
   <img src="docs/screenshots/card-qr.png" width="24%" alt="A card with a QR code">
   <img src="docs/screenshots/widget-settings.png" width="24%" alt="Card grid widget settings">
 </p>

@@ -2,7 +2,15 @@
 
 An Android app for loyalty cards where every card looks the way you want: your own colour or your own image.
 
-<!-- SCREENSHOTS -->
+<p>
+  <img src="docs/screenshots/home.png" width="19%" alt="Your cards">
+  <img src="docs/screenshots/card.png" width="19%" alt="A card at the till">
+  <img src="docs/screenshots/new-card.png" width="19%" alt="Adding a card">
+  <img src="docs/screenshots/edit.png" width="19%" alt="Editing a card">
+  <img src="docs/screenshots/crop.png" width="19%" alt="Cropping your own image">
+</p>
+
+<sub>Sample cards are fictional. Screenshots come from the <em>Screenshots</em> workflow, which runs the app in an emulator.</sub>
 
 - **Add cards** by typing them in, with the camera one tap away. The camera reads the barcode by itself, or take a photo with the shutter button; that photo can also become the card's image. You can also pick a photo or screenshot from your gallery.
 - **Barcode type is detected for you**: exact when scanning, guessed from the number when typing (EAN-13/EAN-8/UPC-A by check digit, otherwise Code 128). You can always pick it yourself.

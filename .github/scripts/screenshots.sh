@@ -8,6 +8,9 @@ mkdir -p shots
 adb install -r "${RUNNER_TEMP:-android/app/build/outputs/apk/debug}/app-debug.apk"
 adb shell pm grant $APP android.permission.CAMERA || true
 
+# Let the freshly booted emulator settle; System UI is slow on CI runners.
+sleep 45
+
 # Clean status bar: fixed clock, full battery, no notifications.
 adb shell settings put global sysui_demo_allowed 1
 adb shell am broadcast -a com.android.systemui.demo -e command enter
@@ -16,7 +19,14 @@ adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 
 adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4
 adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
 
-shot() { sleep "$2"; adb exec-out screencap -p > "shots/$1.png"; echo "saved $1"; }
+shot() {
+  sleep "$2"
+  # Dismiss any "isn't responding" dialog from the emulator itself.
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
+  sleep 1
+  adb exec-out screencap -p > "shots/$1.png"
+  echo "saved $1"
+}
 
 adb shell am start -n $ACT --ez demo_seed true
 shot 1-home 12

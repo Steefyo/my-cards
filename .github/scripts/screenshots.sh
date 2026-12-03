@@ -42,6 +42,8 @@ adb shell am start -n $ACT --es demo_route "edit/1"
 shot 4-edit 6
 adb shell am start -n $ACT --es demo_route "edit/1?crop=true"
 shot 5-crop 8
+adb shell am start -n $ACT --es demo_route "edit/2?color=true"
+shot 8-colour 8
 adb shell am start -n $ACT --es demo_route "edit/-1"
 shot 6-new-card 6
 adb shell input keyevent KEYCODE_BACK

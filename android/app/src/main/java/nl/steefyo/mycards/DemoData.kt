@@ -21,7 +21,7 @@ object DemoData {
     const val EXTRA_SEED = "demo_seed"
     const val EXTRA_ROUTE = "demo_route"
 
-    private val ROUTE = Regex("""^(edit/-?\d+(\?crop=true)?|scan)$""")
+    private val ROUTE = Regex("""^(edit/-?\d+(\?(crop|color)=true)?|scan)$""")
 
     fun isAllowedRoute(route: String) = ROUTE.matches(route)
 

@@ -98,17 +98,19 @@ private fun AppNav(openCard: MutableStateFlow<Long?>, openRoute: MutableStateFlo
             ScanScreen(onBack = { nav.popBackStack() })
         }
         composable(
-            "edit/{id}?crop={crop}&group={group}",
+            "edit/{id}?crop={crop}&group={group}&color={color}",
             arguments = listOf(
                 navArgument("id") { type = NavType.LongType },
                 navArgument("crop") { type = NavType.BoolType; defaultValue = false },
                 navArgument("group") { type = NavType.LongType; defaultValue = -1L },
+                navArgument("color") { type = NavType.BoolType; defaultValue = false },
             ),
         ) { entry ->
             EditScreen(
                 id = entry.arguments?.getLong("id") ?: -1L,
                 openCrop = entry.arguments?.getBoolean("crop") ?: false,
                 initialGroup = entry.arguments?.getLong("group")?.takeIf { it >= 0 },
+                openColor = entry.arguments?.getBoolean("color") ?: false,
                 onScan = { nav.navigate("scan") },
                 onSaved = { id -> nav.navigate("card/$id") { popUpTo("home") } },
                 onDeleted = { nav.popBackStack("home", inclusive = false) },

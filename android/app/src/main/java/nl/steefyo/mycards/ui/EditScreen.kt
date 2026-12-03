@@ -4,6 +4,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import kotlinx.coroutines.delay
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,12 +96,13 @@ private val PALETTE = listOf(
 
 private val NUMERIC = setOf(CodeFormat.EAN13, CodeFormat.EAN8, CodeFormat.UPC_A, CodeFormat.UPC_E, CodeFormat.ITF)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun EditScreen(
     id: Long,
     openCrop: Boolean,
     initialGroup: Long?,
+    openColor: Boolean = false,
     onScan: () -> Unit,
     onSaved: (Long) -> Unit,
     onDeleted: () -> Unit,
@@ -127,8 +139,9 @@ fun EditScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var formatMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var customColor by remember { mutableStateOf(false) }
+    var customColor by remember { mutableStateOf(openColor) }
     var nameFocused by remember { mutableStateOf(false) }
+    val colorSection = remember { BringIntoViewRequester() }
 
     LaunchedEffect(id) {
         if (loaded) return@LaunchedEffect
@@ -143,6 +156,7 @@ fun EditScreen(
         loaded = true
         // Screenshot workflow: open the cropper on a prepared sample image.
         if (openCrop) Drafts.pendingCropSource?.let { cropping = it; Drafts.pendingCropSource = null }
+        if (openColor) { delay(300); colorSection.bringIntoView() }
     }
 
     // Coming back from the scanner.
@@ -355,7 +369,32 @@ fun EditScreen(
                 }
             }
 
-            Text(if (image == null) "Colour" else "Colour (shown while the image loads)", style = MaterialTheme.typography.labelLarge)
+            // Live preview right next to the colours, so you see changes without scrolling up.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.bringIntoViewRequester(colorSection),
+            ) {
+                CardFace(
+                    name = name.ifBlank { "Card name" },
+                    backgroundColor = color.toUInt(),
+                    backgroundPath = null,
+                    textColor = textColorFor(color.toUInt()),
+                    showName = true,
+                    modifier = Modifier.width(150.dp),
+                )
+                Column {
+                    Text("Colour", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "#%06X".format(color and 0xFFFFFF),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    if (image != null) {
+                        Text("Shown while the image loads", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(PALETTE) { c ->
                     val selected = c == color
@@ -372,7 +411,10 @@ fun EditScreen(
                     )
                 }
             }
-            TextButton(onClick = { customColor = !customColor }) {
+            TextButton(onClick = {
+                customColor = !customColor
+                if (customColor) scope.launch { delay(100); colorSection.bringIntoView() }
+            }) {
                 Text(if (customColor) "Hide custom colour" else "Custom colour…")
             }
             if (customColor) ColorSliders(color) { color = it }
@@ -462,25 +504,66 @@ fun EditScreen(
     }
 }
 
+/** A slider whose track shows the colours it moves through. */
 @Composable
-private fun LabeledSlider(
+private fun GradientSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    colors: List<Color>,
     onChange: (Float) -> Unit,
 ) {
     Column {
         Text(label, style = MaterialTheme.typography.bodySmall)
-        Slider(value = value, onValueChange = onChange, valueRange = range)
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Brush.horizontalGradient(colors)),
+            )
+            Slider(
+                value = value,
+                onValueChange = onChange,
+                valueRange = range,
+                colors = SliderDefaults.colors(
+                    activeTrackColor = Color.Transparent,
+                    inactiveTrackColor = Color.Transparent,
+                    activeTickColor = Color.Transparent,
+                    inactiveTickColor = Color.Transparent,
+                ),
+            )
+        }
     }
 }
 
+private fun hsv(h: Float, s: Float, v: Float) = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)))
+
+/**
+ * Hue / saturation / brightness. Keeps its own HSV values so the hue doesn't
+ * jump when saturation or brightness hit zero; picks up outside changes
+ * (a palette tap) when the colour differs from what it last sent.
+ */
 @Composable
 private fun ColorSliders(color: Int, onChange: (Int) -> Unit) {
-    val hsv = remember(color) { FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) } }
-    fun emit(h: Float = hsv[0], s: Float = hsv[1], v: Float = hsv[2]) =
-        onChange(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)))
-    LabeledSlider("Hue", hsv[0], 0f..359f) { emit(h = it) }
-    LabeledSlider("Saturation", hsv[1], 0f..1f) { emit(s = it) }
-    LabeledSlider("Brightness", hsv[2], 0f..1f) { emit(v = it) }
+    var hue by remember { mutableFloatStateOf(0f) }
+    var sat by remember { mutableFloatStateOf(0f) }
+    var bright by remember { mutableFloatStateOf(0f) }
+    var lastSent by remember { mutableStateOf<Int?>(null) }
+    if (color != lastSent) {
+        val arr = FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) }
+        if (arr[1] > 0f && arr[2] > 0f) hue = arr[0]
+        sat = arr[1]; bright = arr[2]
+        lastSent = color
+    }
+    fun emit() {
+        val c = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bright))
+        lastSent = c
+        onChange(c)
+    }
+    GradientSlider("Hue", hue, 0f..359f, (0..6).map { hsv(it * 60f % 360f, 1f, 1f) }) { hue = it; emit() }
+    GradientSlider("Saturation", sat, 0f..1f, listOf(hsv(hue, 0f, bright), hsv(hue, 1f, bright))) { sat = it; emit() }
+    GradientSlider("Brightness", bright, 0f..1f, listOf(Color.Black, hsv(hue, sat, 1f))) { bright = it; emit() }
 }

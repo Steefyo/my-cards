@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">My Wallet</string>
+    <string name="pick_card">Choose a card</string>
+    <string name="card_widget_name">Card</string>
+    <string name="card_widget_description">One card. Tap it to show the barcode.</string>
+    <string name="collection_widget_name">All cards</string>
+    <string name="collection_widget_description">All your cards. Tap one to show its barcode.</string>
+    <string name="tile_label">Favourite card</string>
+</resources>

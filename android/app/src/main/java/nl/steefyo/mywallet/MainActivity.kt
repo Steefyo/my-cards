@@ -1,0 +1,115 @@
+package nl.steefyo.mywallet
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import kotlinx.coroutines.flow.MutableStateFlow
+import nl.steefyo.mywallet.ui.CardScreen
+import nl.steefyo.mywallet.ui.EditScreen
+import nl.steefyo.mywallet.ui.HomeScreen
+import nl.steefyo.mywallet.ui.ScanScreen
+import nl.steefyo.mywallet.ui.WalletTheme
+
+class MainActivity : ComponentActivity() {
+    private val openCard = MutableStateFlow<Long?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handle(intent)
+        setContent {
+            WalletTheme { AppNav(openCard) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        val id = intent?.getLongExtra(EXTRA_CARD_ID, -1L) ?: -1L
+        if (id >= 0) openCard.value = id
+    }
+
+    companion object {
+        const val EXTRA_CARD_ID = "card_id"
+
+        /** Opens the app straight on a card's barcode (used by widgets, shortcuts, tile). */
+        fun cardIntent(context: Context, cardId: Long): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .setData(Uri.parse("mywallet://card/$cardId"))
+                .putExtra(EXTRA_CARD_ID, cardId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+}
+
+@Composable
+private fun AppNav(openCard: MutableStateFlow<Long?>) {
+    val nav = rememberNavController()
+
+    NavHost(navController = nav, startDestination = "home") {
+        composable("home") {
+            HomeScreen(
+                onOpen = { id -> nav.navigate("card/$id") },
+                onAdd = { nav.navigate("scan") },
+            )
+        }
+        composable(
+            "card/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            CardScreen(
+                id = entry.arguments?.getLong("id") ?: -1L,
+                onBack = { nav.popBackStack() },
+                onEdit = { id -> nav.navigate("edit/$id") },
+            )
+        }
+        composable("scan") {
+            ScanScreen(
+                onResult = { scan ->
+                    Drafts.pendingScan = scan
+                    nav.navigate("edit/-1") { popUpTo("scan") { inclusive = true } }
+                },
+                onManual = {
+                    Drafts.pendingScan = null
+                    nav.navigate("edit/-1") { popUpTo("scan") { inclusive = true } }
+                },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable(
+            "edit/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            EditScreen(
+                id = entry.arguments?.getLong("id") ?: -1L,
+                onSaved = { id -> nav.navigate("card/$id") { popUpTo("home") } },
+                onDeleted = { nav.popBackStack("home", inclusive = false) },
+                onBack = { nav.popBackStack() },
+            )
+        }
+    }
+
+    // Widget / shortcut / tile asked for a specific card.
+    val pending by openCard.collectAsState()
+    LaunchedEffect(pending) {
+        val id = pending ?: return@LaunchedEffect
+        nav.navigate("card/$id") { popUpTo("home") }
+        openCard.value = null
+    }
+}

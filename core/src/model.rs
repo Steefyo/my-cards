@@ -1,0 +1,140 @@
+use serde::{Deserialize, Serialize};
+
+/// Barcode symbologies the app can show and scan. `None` is for cards that
+/// only have a number the cashier types in.
+#[derive(uniffi::Enum, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CodeFormat {
+    Ean13,
+    Ean8,
+    UpcA,
+    UpcE,
+    Code128,
+    Code39,
+    Code93,
+    Codabar,
+    Itf,
+    Qr,
+    Pdf417,
+    Aztec,
+    DataMatrix,
+    None,
+}
+
+impl CodeFormat {
+    pub const ALL: [CodeFormat; 14] = [
+        CodeFormat::Ean13,
+        CodeFormat::Ean8,
+        CodeFormat::UpcA,
+        CodeFormat::UpcE,
+        CodeFormat::Code128,
+        CodeFormat::Code39,
+        CodeFormat::Code93,
+        CodeFormat::Codabar,
+        CodeFormat::Itf,
+        CodeFormat::Qr,
+        CodeFormat::Pdf417,
+        CodeFormat::Aztec,
+        CodeFormat::DataMatrix,
+        CodeFormat::None,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            CodeFormat::Ean13 => "ean13",
+            CodeFormat::Ean8 => "ean8",
+            CodeFormat::UpcA => "upca",
+            CodeFormat::UpcE => "upce",
+            CodeFormat::Code128 => "code128",
+            CodeFormat::Code39 => "code39",
+            CodeFormat::Code93 => "code93",
+            CodeFormat::Codabar => "codabar",
+            CodeFormat::Itf => "itf",
+            CodeFormat::Qr => "qr",
+            CodeFormat::Pdf417 => "pdf417",
+            CodeFormat::Aztec => "aztec",
+            CodeFormat::DataMatrix => "datamatrix",
+            CodeFormat::None => "none",
+        }
+    }
+
+    pub fn from_key(key: &str) -> CodeFormat {
+        CodeFormat::ALL
+            .into_iter()
+            .find(|f| f.key() == key)
+            .unwrap_or(CodeFormat::Code128)
+    }
+
+    pub fn is_2d(self) -> bool {
+        matches!(
+            self,
+            CodeFormat::Qr | CodeFormat::Aztec | CodeFormat::DataMatrix
+        )
+    }
+}
+
+/// Human-readable name for the format picker.
+#[uniffi::export]
+pub fn format_label(format: CodeFormat) -> String {
+    match format {
+        CodeFormat::Ean13 => "EAN-13",
+        CodeFormat::Ean8 => "EAN-8",
+        CodeFormat::UpcA => "UPC-A",
+        CodeFormat::UpcE => "UPC-E",
+        CodeFormat::Code128 => "Code 128",
+        CodeFormat::Code39 => "Code 39",
+        CodeFormat::Code93 => "Code 93",
+        CodeFormat::Codabar => "Codabar",
+        CodeFormat::Itf => "ITF",
+        CodeFormat::Qr => "QR code",
+        CodeFormat::Pdf417 => "PDF417",
+        CodeFormat::Aztec => "Aztec",
+        CodeFormat::DataMatrix => "Data Matrix",
+        CodeFormat::None => "Number only",
+    }
+    .to_string()
+}
+
+#[uniffi::export]
+pub fn all_formats() -> Vec<CodeFormat> {
+    CodeFormat::ALL.to_vec()
+}
+
+/// Whether the format is a square 2D code (affects how the card screen lays it out).
+#[uniffi::export]
+pub fn format_is_2d(format: CodeFormat) -> bool {
+    format.is_2d()
+}
+
+/// A stored card.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct Card {
+    pub id: i64,
+    pub name: String,
+    /// The barcode content (usually the card number).
+    pub number: String,
+    pub format: CodeFormat,
+    /// ARGB colour used when there is no background image (and as a fallback).
+    pub background_color: u32,
+    /// File name of the processed background inside the wallet's backgrounds folder.
+    pub background_image: Option<String>,
+    /// ARGB colour for text drawn on top of the background, picked for contrast.
+    pub text_color: u32,
+    pub note: String,
+    pub favorite: bool,
+    pub use_count: i64,
+    /// Unix milliseconds, 0 if never opened.
+    pub last_used: i64,
+    pub created: i64,
+}
+
+/// What the user can edit when adding or changing a card.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct CardDraft {
+    pub name: String,
+    pub number: String,
+    pub format: CodeFormat,
+    pub background_color: u32,
+    pub background_image: Option<String>,
+    pub note: String,
+    pub favorite: bool,
+}

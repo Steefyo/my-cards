@@ -1,5 +1,5 @@
 <resources>
-    <style name="Theme.MyWallet" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.MyCards" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 </resources>

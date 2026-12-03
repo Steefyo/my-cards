@@ -347,6 +347,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "cards_core"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "image",
+ "rusqlite",
+ "rxing",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uniffi",
+]
+
+[[package]]
 name = "cargo-platform"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2215,21 +2230,6 @@ name = "vcpkg"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
-
-[[package]]
-name = "wallet_core"
-version = "0.1.0"
-dependencies = [
- "base64",
- "image",
- "rusqlite",
- "rxing",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "uniffi",
-]
 
 [[package]]
 name = "wasi"

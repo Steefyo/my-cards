@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet.widget
+package nl.steefyo.mycards.widget
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
@@ -28,9 +28,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import nl.steefyo.mywallet.Cards
-import nl.steefyo.mywallet.ui.CardFace
-import nl.steefyo.mywallet.ui.WalletTheme
+import nl.steefyo.mycards.Cards
+import nl.steefyo.mycards.ui.CardFace
+import nl.steefyo.mycards.ui.CardsTheme
 
 /** Shown when a single-card widget is placed (or reconfigured): pick the card. */
 class CardWidgetConfigActivity : ComponentActivity() {
@@ -48,13 +48,13 @@ class CardWidgetConfigActivity : ComponentActivity() {
         }
 
         setContent {
-            WalletTheme {
+            CardsTheme {
                 val cards by Cards.all.collectAsState()
                 LaunchedEffect(Unit) { Cards.refresh(this@CardWidgetConfigActivity) }
                 Scaffold(topBar = { TopAppBar(title = { Text("Choose a card") }) }) { padding ->
                     if (cards.isEmpty()) {
                         Box(Modifier.padding(padding).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                            Text("No cards yet. Add one in My Wallet first.", textAlign = TextAlign.Center)
+                            Text("No cards yet. Add one in My Cards first.", textAlign = TextAlign.Center)
                         }
                     } else {
                         LazyVerticalGrid(

@@ -1,4 +1,4 @@
-//! Core logic for My Wallet.
+//! Core logic for My Cards.
 //!
 //! Everything that isn't Android-specific lives here: the card model, SQLite
 //! storage, barcode rendering and scanning, card background processing and
@@ -6,13 +6,16 @@
 
 mod backup;
 mod barcode;
+mod groups;
 mod imaging;
 mod model;
 mod store;
 
 pub use barcode::{BarcodeMatrix, ScanResult, decode_image, decode_luma, render_barcode};
 pub use imaging::text_color_for;
-pub use model::{Card, CardDraft, CodeFormat, StoreSuggestion, guess_format, suggest_stores};
+pub use model::{
+    Card, CardDraft, CardGroup, CodeFormat, StoreSuggestion, guess_format, suggest_stores,
+};
 pub use store::Wallet;
 
 uniffi::setup_scaffolding!();

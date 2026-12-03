@@ -129,10 +129,20 @@ pub struct Card {
     pub show_name: bool,
     pub note: String,
     pub favorite: bool,
+    /// The group the card is in, if any.
+    pub group_id: Option<i64>,
     pub use_count: i64,
     /// Unix milliseconds, 0 if never opened.
     pub last_used: i64,
     pub created: i64,
+}
+
+/// A group of cards ("Groceries", "DIY", ...).
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct CardGroup {
+    pub id: i64,
+    pub name: String,
+    pub card_count: u32,
 }
 
 /// What the user can edit when adding or changing a card.
@@ -150,6 +160,7 @@ pub struct CardDraft {
     pub show_name: bool,
     pub note: String,
     pub favorite: bool,
+    pub group_id: Option<i64>,
 }
 
 fn digits_check_ok(digits: &[u32]) -> bool {
@@ -222,8 +233,8 @@ const STORES: &[(&str, u32)] = &[
     ("Bol", 0xFF0000A4),
     ("Shell", 0xFFFBCE07),
     ("BP", 0xFF009900),
-    ("Bibliotheek", 0xFF1E3A5F),
-    ("Sportschool", 0xFF212121),
+    ("Library", 0xFF1E3A5F),
+    ("Gym", 0xFF212121),
 ];
 
 /// Known stores whose name starts with (or contains) what was typed.

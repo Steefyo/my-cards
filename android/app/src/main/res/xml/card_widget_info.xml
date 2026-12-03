@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:configure="nl.steefyo.mywallet.widget.CardWidgetConfigActivity"
+    android:configure="nl.steefyo.mycards.widget.CardWidgetConfigActivity"
     android:description="@string/card_widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="110dp"

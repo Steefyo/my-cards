@@ -1,3 +1,3 @@
 [bindings.kotlin]
-package_name = "nl.steefyo.mywallet.core"
-cdylib_name = "wallet_core"
+package_name = "nl.steefyo.mycards.core"
+cdylib_name = "cards_core"

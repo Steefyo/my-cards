@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet.ui
+package nl.steefyo.mycards.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,18 +64,18 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.steefyo.mywallet.Cards
-import nl.steefyo.mywallet.Drafts
-import nl.steefyo.mywallet.Images
-import nl.steefyo.mywallet.core.CardDraft
-import nl.steefyo.mywallet.core.CodeFormat
-import nl.steefyo.mywallet.core.allFormats
-import nl.steefyo.mywallet.core.formatLabel
-import nl.steefyo.mywallet.core.guessFormat
-import nl.steefyo.mywallet.core.suggestStores
-import nl.steefyo.mywallet.core.textColorFor
-import nl.steefyo.mywallet.core.validateNumber
-import nl.steefyo.mywallet.wallet
+import nl.steefyo.mycards.Cards
+import nl.steefyo.mycards.Drafts
+import nl.steefyo.mycards.Images
+import nl.steefyo.mycards.core.CardDraft
+import nl.steefyo.mycards.core.CodeFormat
+import nl.steefyo.mycards.core.allFormats
+import nl.steefyo.mycards.core.formatLabel
+import nl.steefyo.mycards.core.guessFormat
+import nl.steefyo.mycards.core.suggestStores
+import nl.steefyo.mycards.core.textColorFor
+import nl.steefyo.mycards.core.validateNumber
+import nl.steefyo.mycards.wallet
 
 private val PALETTE = listOf(
     0xFF00A0E2, 0xFF1E3A5F, 0xFFFFD500, 0xFFFF6D00, 0xFFE30613, 0xFFD81B60,
@@ -89,6 +90,7 @@ private val NUMERIC = setOf(CodeFormat.EAN13, CodeFormat.EAN8, CodeFormat.UPC_A,
 fun EditScreen(
     id: Long,
     openCrop: Boolean,
+    initialGroup: Long?,
     onScan: () -> Unit,
     onSaved: (Long) -> Unit,
     onDeleted: () -> Unit,
@@ -113,6 +115,10 @@ fun EditScreen(
     var showName by rememberSaveable { mutableStateOf(true) }
     var note by rememberSaveable { mutableStateOf("") }
     var favorite by rememberSaveable { mutableStateOf(false) }
+    var groupId by rememberSaveable { mutableStateOf(initialGroup) }
+    var groupMenu by remember { mutableStateOf(false) }
+    var newGroupDialog by remember { mutableStateOf(false) }
+    val groups by Cards.groups.collectAsState()
     var cameraPhoto by remember { mutableStateOf<ByteArray?>(null) }
 
     // A freshly picked image waiting in the cropper (not yet the card's image).
@@ -133,6 +139,7 @@ fun EditScreen(
                 source = c.backgroundSource
                 cropZoom = c.cropZoom; cropX = c.cropX; cropY = c.cropY
                 showName = c.showName; note = c.note; favorite = c.favorite
+                groupId = c.groupId
             }
         }
         loaded = true
@@ -187,6 +194,7 @@ fun EditScreen(
                 backgroundImage = image, backgroundSource = if (image != null) source else null,
                 cropZoom = cropZoom, cropX = cropX, cropY = cropY,
                 showName = showName, note = note, favorite = favorite,
+                groupId = groupId,
             )
             runCatching {
                 withContext(Dispatchers.IO) { if (isNew) wallet.addCard(draft) else wallet.updateCard(id, draft) }
@@ -230,7 +238,7 @@ fun EditScreen(
                 value = name,
                 onValueChange = { name = it; nameFocused = true },
                 label = { Text(if (nameOptional) "Name (optional)" else "Name") },
-                placeholder = { Text("e.g. Albert Heijn") },
+                placeholder = { Text("e.g. your supermarket") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier.fillMaxWidth(),
@@ -302,6 +310,19 @@ fun EditScreen(
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            Box {
+                OutlinedButton(onClick = { groupMenu = true }) {
+                    Text("Group: " + (groups.firstOrNull { it.id == groupId }?.name ?: "none"))
+                }
+                DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
+                    DropdownMenuItem(text = { Text("No group") }, onClick = { groupId = null; groupMenu = false })
+                    groups.forEach { g ->
+                        DropdownMenuItem(text = { Text(g.name) }, onClick = { groupId = g.id; groupMenu = false })
+                    }
+                    DropdownMenuItem(text = { Text("New group…") }, onClick = { groupMenu = false; newGroupDialog = true })
+                }
+            }
 
             HorizontalDivider()
             Text("Look", style = MaterialTheme.typography.titleMedium)
@@ -395,6 +416,23 @@ fun EditScreen(
                 },
             )
         }
+    }
+
+    if (newGroupDialog) {
+        GroupNameDialog(
+            title = "New group",
+            initial = "",
+            confirmLabel = "Create",
+            onDismiss = { newGroupDialog = false },
+            onConfirm = { groupName ->
+                newGroupDialog = false
+                scope.launch {
+                    val g = withContext(Dispatchers.IO) { runCatching { wallet.addGroup(groupName) }.getOrNull() }
+                    Cards.refresh(context)
+                    if (g != null) groupId = g.id
+                }
+            },
+        )
     }
 
     if (confirmDelete) {

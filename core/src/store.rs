@@ -10,7 +10,7 @@ use crate::imaging::{crop_to_card, encode_jpeg, text_color_for, text_color_for_i
 use crate::model::{Card, CardDraft, CodeFormat};
 use crate::{Result, WalletError};
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 /// Originals are kept at most this big; plenty for re-cropping a card.
 const SOURCE_MAX_SIDE: u32 = 2400;
 const BACKGROUNDS: &str = "backgrounds";
@@ -32,7 +32,7 @@ pub struct Wallet {
 
 const CARD_COLUMNS: &str = "id, name, number, format, background_color, background_image, \
     text_color, note, favorite, use_count, last_used, created, show_name, background_source, \
-    crop_zoom, crop_x, crop_y";
+    crop_zoom, crop_x, crop_y, group_id";
 
 fn card_from_row(row: &Row) -> rusqlite::Result<Card> {
     Ok(Card {
@@ -53,6 +53,7 @@ fn card_from_row(row: &Row) -> rusqlite::Result<Card> {
         crop_zoom: row.get::<_, f64>(14)? as f32,
         crop_x: row.get::<_, f64>(15)? as f32,
         crop_y: row.get::<_, f64>(16)? as f32,
+        group_id: row.get(17)?,
     })
 }
 
@@ -131,6 +132,16 @@ impl Wallet {
                  ALTER TABLE cards ADD COLUMN crop_y REAL NOT NULL DEFAULT 0.5;",
             )?;
         }
+        if version < 3 {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS groups (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    created INTEGER NOT NULL DEFAULT 0
+                 );
+                 ALTER TABLE cards ADD COLUMN group_id INTEGER;",
+            )?;
+        }
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -148,13 +159,14 @@ impl Wallet {
 
     pub(crate) fn insert_card(&self, draft: &CardDraft, created: i64) -> Result<Card> {
         let text_color = self.compute_text_color(draft);
+        let group_id = self.existing_group(draft.group_id)?;
         let id = {
             let db = self.db();
             db.execute(
                 "INSERT INTO cards (name, number, format, background_color, background_image,
                     text_color, note, favorite, created, show_name, background_source,
-                    crop_zoom, crop_x, crop_y)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                    crop_zoom, crop_x, crop_y, group_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     draft.name.trim(),
                     normalize_number(&draft.number, draft.format),
@@ -170,11 +182,21 @@ impl Wallet {
                     draft.crop_zoom as f64,
                     draft.crop_x as f64,
                     draft.crop_y as f64,
+                    group_id,
                 ],
             )?;
             db.last_insert_rowid()
         };
         self.get_card(id)?.ok_or(WalletError::NotFound { id })
+    }
+
+    /// The group id if that group still exists, otherwise `None`.
+    fn existing_group(&self, group_id: Option<i64>) -> Result<Option<i64>> {
+        let Some(gid) = group_id else { return Ok(None) };
+        Ok(self
+            .db()
+            .query_row("SELECT id FROM groups WHERE id = ?1", [gid], |r| r.get(0))
+            .optional()?)
     }
 
     pub(crate) fn open_at(dir: &Path) -> Result<Arc<Self>> {
@@ -227,11 +249,12 @@ impl Wallet {
 
     pub fn update_card(&self, id: i64, draft: CardDraft) -> Result<Card> {
         let text_color = self.compute_text_color(&draft);
+        let group_id = self.existing_group(draft.group_id)?;
         let changed = self.db().execute(
             "UPDATE cards SET name = ?1, number = ?2, format = ?3, background_color = ?4,
                 background_image = ?5, text_color = ?6, note = ?7, favorite = ?8,
                 show_name = ?10, background_source = ?11, crop_zoom = ?12, crop_x = ?13,
-                crop_y = ?14
+                crop_y = ?14, group_id = ?15
              WHERE id = ?9",
             params![
                 draft.name.trim(),
@@ -248,6 +271,7 @@ impl Wallet {
                 draft.crop_zoom as f64,
                 draft.crop_x as f64,
                 draft.crop_y as f64,
+                group_id,
             ],
         )?;
         if changed == 0 {
@@ -403,6 +427,7 @@ mod tests {
             show_name: true,
             note: String::new(),
             favorite: false,
+            group_id: None,
         }
     }
 

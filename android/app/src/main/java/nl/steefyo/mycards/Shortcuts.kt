@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet
+package nl.steefyo.mycards
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -11,7 +11,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import nl.steefyo.mywallet.core.Card
+import nl.steefyo.mycards.core.Card
 
 /** Long-press the app icon → your most used cards. */
 object Shortcuts {

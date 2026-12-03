@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet
+package nl.steefyo.mycards
 
 import android.content.Context
 import android.graphics.Bitmap

@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet
+package nl.steefyo.mycards
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -9,8 +9,8 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import nl.steefyo.mywallet.core.CardDraft
-import nl.steefyo.mywallet.core.CodeFormat
+import nl.steefyo.mycards.core.CardDraft
+import nl.steefyo.mycards.core.CodeFormat
 import java.io.ByteArrayOutputStream
 
 /**
@@ -38,6 +38,7 @@ object DemoData {
             showName: Boolean = true,
             favorite: Boolean = false,
             note: String = "",
+            group: Long? = null,
         ): CardDraft {
             var bg: String? = null
             var source: String? = null
@@ -48,17 +49,21 @@ object DemoData {
             return CardDraft(
                 name = name, number = number, format = format, backgroundColor = color.toUInt(),
                 backgroundImage = bg, backgroundSource = source, cropZoom = 1f, cropX = 0.5f, cropY = 0.5f,
-                showName = showName, note = note, favorite = favorite,
+                showName = showName, note = note, favorite = favorite, groupId = group,
             )
         }
 
+        val food = wallet.addGroup("Food & drink").id
+        val shops = wallet.addGroup("Shops").id
+        val leisure = wallet.addGroup("Leisure").id
+
         listOf(
-            draft("Bakkerij de Korenaar", "4006381333931", CodeFormat.EAN13, 0xFFB5651D, sunset(), favorite = true, note = "Every 10th bread free"),
-            draft("Boekhandel Plein", "9780201379624", CodeFormat.EAN13, 0xFF2E5E4E),
-            draft("Sportschool Fit", "FIT-0042-7781", CodeFormat.CODE128, 0xFF212121, stripes()),
-            draft("Bibliotheek", "LIB-55120", CodeFormat.CODE39, 0xFF1E3A5F, note = "PIN 4821"),
-            draft("Koffiebar Bonen", "https://example.org/member/4821", CodeFormat.QR, 0xFF6D4C41, favorite = true),
-            draft("Tuincentrum", "5901234123457", CodeFormat.EAN13, 0xFF2E7D32, leaves()),
+            draft("Corner Bakery", "4006381333931", CodeFormat.EAN13, 0xFFB5651D, sunset(), favorite = true, note = "Every 10th loaf free", group = food),
+            draft("Page Turner Books", "9780201379624", CodeFormat.EAN13, 0xFF2E5E4E, group = shops),
+            draft("Peak Fitness", "FIT-0042-7781", CodeFormat.CODE128, 0xFF212121, stripes(), group = leisure),
+            draft("City Library", "LIB-55120", CodeFormat.CODE39, 0xFF1E3A5F, note = "PIN 4821", group = leisure),
+            draft("Bean There Coffee", "https://example.org/member/4821", CodeFormat.QR, 0xFF6D4C41, favorite = true, group = food),
+            draft("Green Thumb Garden", "5901234123457", CodeFormat.EAN13, 0xFF2E7D32, leaves(), group = shops),
         ).forEach { wallet.addCard(it) }
         Cards.changed(context)
     }

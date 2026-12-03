@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet.ui
+package nl.steefyo.mycards.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -70,11 +70,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.steefyo.mywallet.Drafts
-import nl.steefyo.mywallet.Images
-import nl.steefyo.mywallet.core.ScanResult
-import nl.steefyo.mywallet.core.decodeImage
-import nl.steefyo.mywallet.core.decodeLuma
+import nl.steefyo.mycards.Drafts
+import nl.steefyo.mycards.Images
+import nl.steefyo.mycards.core.ScanResult
+import nl.steefyo.mycards.core.decodeImage
+import nl.steefyo.mycards.core.decodeLuma
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger

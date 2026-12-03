@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installs the app in the running emulator, adds sample cards and screenshots each screen.
 set -euo pipefail
-APP=nl.steefyo.mywallet
-ACT=$APP/.MainActivity
+APP=nl.steefyo.mywallet           # application id (kept from before the rename)
+CLS=nl.steefyo.mycards            # Kotlin package
+ACT=$APP/$CLS.MainActivity
 mkdir -p shots
 
 adb install -r "${RUNNER_TEMP:-android/app/build/outputs/apk/debug}/app-debug.apk"
@@ -28,19 +29,23 @@ shot() {
   echo "saved $1"
 }
 
-# First launch is slow (cold start + sample cards); screenshot home at the end.
+# First launch is slow (cold start + sample cards). Warm up on a few screens first.
 adb shell am start -n $ACT --ez demo_seed true
-sleep 20
+sleep 25
+for id in 1 2 5; do adb shell am start -n $ACT --el card_id $id; sleep 6; done
+
 adb shell am start -n $ACT --el card_id 1
-shot 2-card 5
+shot 2-card 6
 adb shell am start -n $ACT --el card_id 5
-shot 3-card-qr 5
+shot 3-card-qr 6
 adb shell am start -n $ACT --es demo_route "edit/1"
-shot 4-edit 5
+shot 4-edit 6
 adb shell am start -n $ACT --es demo_route "edit/1?crop=true"
 shot 5-crop 8
 adb shell am start -n $ACT --es demo_route "edit/-1"
-shot 6-new-card 5
+shot 6-new-card 6
 adb shell input keyevent KEYCODE_BACK
-shot 1-home 5
+shot 1-home 6
+adb shell am start -n $APP/$CLS.widget.CollectionWidgetConfigActivity --ei appWidgetId 1
+shot 7-widget-settings 8
 ls -la shots

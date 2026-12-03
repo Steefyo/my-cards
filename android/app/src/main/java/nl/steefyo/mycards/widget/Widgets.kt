@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet.widget
+package nl.steefyo.mycards.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalSize
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
@@ -40,8 +41,9 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import nl.steefyo.mywallet.MainActivity
-import nl.steefyo.mywallet.wallet
+import nl.steefyo.mycards.MainActivity
+import nl.steefyo.mycards.ui.CARD_ASPECT
+import nl.steefyo.mycards.wallet
 
 // ---- Shared ------------------------------------------------------------------
 
@@ -97,7 +99,7 @@ class CardWidget : GlanceAppWidget() {
                 } else {
                     val configure = Intent(context, CardWidgetConfigActivity::class.java)
                         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                        .setData(Uri.parse("mywallet://widget/$appWidgetId"))
+                        .setData(Uri.parse("mycards://widget/$appWidgetId"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     Box(
                         GlanceModifier
@@ -131,38 +133,65 @@ class CollectionWidget : GlanceAppWidget() {
         provideContent {
             GlanceTheme {
                 val revision = currentState(REVISION_KEY) ?: 0L
-                val cards = remember(revision) {
-                    runCatching { context.wallet().listCards() }.getOrDefault(emptyList())
+                val groupSetting = currentState(GROUP_KEY)?.takeIf { it >= 0 }
+                val columnsSetting = currentState(COLUMNS_KEY) ?: 0
+                val showHeader = currentState(HEADER_KEY) ?: true
+
+                val (title, cards) = remember(revision, groupSetting) {
+                    val wallet = context.wallet()
+                    val group = groupSetting?.let { g -> runCatching { wallet.listGroups() }.getOrNull()?.firstOrNull { it.id == g } }
+                    val list = runCatching { wallet.listCardsInGroup(group?.id) }.getOrDefault(emptyList())
                         // RGB_565 keeps all the thumbnails within the widget memory budget.
                         .map { WidgetCard.from(context, it, 280, Bitmap.Config.RGB_565) }
+                    (group?.name ?: "My Cards") to list
                 }
+
+                val size = LocalSize.current
+                val outer = if (showHeader) 8.dp else 4.dp
+                val inner = size.width - outer * 2
+                val columns = if (columnsSetting in 1..5) columnsSetting else (inner.value / 110f).toInt().coerceIn(1, 5)
+                val tileWidth = inner / columns - 6.dp
+                val tileHeight = (tileWidth.value / CARD_ASPECT).dp
+                val openApp = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
                 Column(
                     GlanceModifier
                         .fillMaxSize()
                         .cornerRadius(24.dp)
                         .background(GlanceTheme.colors.widgetBackground)
-                        .padding(8.dp),
+                        .padding(outer),
                 ) {
-                    Text(
-                        "My Wallet",
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurface,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                        ),
-                        modifier = GlanceModifier
-                            .padding(start = 8.dp, top = 4.dp, bottom = 6.dp)
-                            .clickable(actionStartActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))),
-                    )
+                    if (showHeader) {
+                        Text(
+                            title,
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onSurface,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp,
+                            ),
+                            modifier = GlanceModifier
+                                .padding(start = 8.dp, top = 4.dp, bottom = 6.dp)
+                                .clickable(actionStartActivity(openApp)),
+                        )
+                    }
                     if (cards.isEmpty()) {
-                        Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(
+                            GlanceModifier.fillMaxSize().clickable(actionStartActivity(openApp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Text("No cards yet", style = TextStyle(color = GlanceTheme.colors.onSurface))
                         }
                     } else {
-                        LazyVerticalGrid(gridCells = GridCells.Adaptive(110.dp), modifier = GlanceModifier.fillMaxSize()) {
+                        LazyVerticalGrid(gridCells = GridCells.Fixed(columns), modifier = GlanceModifier.fillMaxSize()) {
                             items(cards, itemId = { it.id }) { card ->
-                                Box(GlanceModifier.padding(4.dp)) {
-                                    CardTile(card, GlanceModifier.fillMaxWidth().height(68.dp), context, 12)
+                                Box(GlanceModifier.padding(3.dp)) {
+                                    CardTile(
+                                        card,
+                                        GlanceModifier.fillMaxWidth().height(tileHeight),
+                                        context,
+                                        if (columns >= 4) 10 else 12,
+                                    )
                                 }
                             }
                         }

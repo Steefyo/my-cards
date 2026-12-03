@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet
+package nl.steefyo.mycards
 
 import android.content.Context
 import android.content.Intent
@@ -19,11 +19,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.MutableStateFlow
-import nl.steefyo.mywallet.ui.CardScreen
-import nl.steefyo.mywallet.ui.EditScreen
-import nl.steefyo.mywallet.ui.HomeScreen
-import nl.steefyo.mywallet.ui.ScanScreen
-import nl.steefyo.mywallet.ui.WalletTheme
+import nl.steefyo.mycards.ui.CardScreen
+import nl.steefyo.mycards.ui.EditScreen
+import nl.steefyo.mycards.ui.HomeScreen
+import nl.steefyo.mycards.ui.ScanScreen
+import nl.steefyo.mycards.ui.CardsTheme
 
 class MainActivity : ComponentActivity() {
     private val openCard = MutableStateFlow<Long?>(null)
@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         setContent {
-            WalletTheme { AppNav(openCard, openRoute) }
+            CardsTheme { AppNav(openCard, openRoute) }
         }
     }
 
@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
         fun cardIntent(context: Context, cardId: Long): Intent =
             Intent(context, MainActivity::class.java)
                 .setAction(Intent.ACTION_VIEW)
-                .setData(Uri.parse("mywallet://card/$cardId"))
+                .setData(Uri.parse("mycards://card/$cardId"))
                 .putExtra(EXTRA_CARD_ID, cardId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
@@ -76,7 +76,7 @@ private fun AppNav(openCard: MutableStateFlow<Long?>, openRoute: MutableStateFlo
         composable("home") {
             HomeScreen(
                 onOpen = { id -> nav.navigate("card/$id") },
-                onAdd = { nav.navigate("edit/-1") },
+                onAdd = { group -> nav.navigate("edit/-1?group=${group ?: -1}") },
             )
         }
         composable(
@@ -93,15 +93,17 @@ private fun AppNav(openCard: MutableStateFlow<Long?>, openRoute: MutableStateFlo
             ScanScreen(onBack = { nav.popBackStack() })
         }
         composable(
-            "edit/{id}?crop={crop}",
+            "edit/{id}?crop={crop}&group={group}",
             arguments = listOf(
                 navArgument("id") { type = NavType.LongType },
                 navArgument("crop") { type = NavType.BoolType; defaultValue = false },
+                navArgument("group") { type = NavType.LongType; defaultValue = -1L },
             ),
         ) { entry ->
             EditScreen(
                 id = entry.arguments?.getLong("id") ?: -1L,
                 openCrop = entry.arguments?.getBoolean("crop") ?: false,
+                initialGroup = entry.arguments?.getLong("group")?.takeIf { it >= 0 },
                 onScan = { nav.navigate("scan") },
                 onSaved = { id -> nav.navigate("card/$id") { popUpTo("home") } },
                 onDeleted = { nav.popBackStack("home", inclusive = false) },

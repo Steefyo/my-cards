@@ -1,8 +1,8 @@
 [package]
-name = "wallet_core"
+name = "cards_core"
 version = "0.1.0"
 edition = "2024"
-description = "Core logic for My Wallet: card storage, barcodes, card backgrounds"
+description = "Core logic for My Cards: card storage, barcodes, card backgrounds"
 
 [lib]
 crate-type = ["cdylib", "lib"]

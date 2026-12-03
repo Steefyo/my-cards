@@ -34,7 +34,7 @@ val uniffiBindings by tasks.registering(Exec::class) {
     commandLine(
         "cargo", "run", "--bin", "uniffi-bindgen", "--",
         "generate",
-        "--library", "target/${rustTriples.getValue(rustAbis.first())}/release/libwallet_core.so",
+        "--library", "target/${rustTriples.getValue(rustAbis.first())}/release/libcards_core.so",
         "--language", "kotlin",
         "--config", "uniffi.toml",
         "--out-dir", bindingsDir.get().asFile.absolutePath,
@@ -45,11 +45,11 @@ tasks.named("preBuild") { dependsOn(uniffiBindings) }
 
 // ---- Android ---------------------------------------------------------------
 android {
-    namespace = "nl.steefyo.mywallet"
+    namespace = "nl.steefyo.mycards"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "nl.steefyo.mywallet"
+        applicationId = "nl.steefyo.mywallet" // unchanged since the rename so installed copies update in place
         minSdk = 31
         targetSdk = 35
         versionCode = 1

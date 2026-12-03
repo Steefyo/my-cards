@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet.ui
+package nl.steefyo.mycards.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -42,12 +42,12 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.steefyo.mywallet.Cards
-import nl.steefyo.mywallet.Shortcuts
-import nl.steefyo.mywallet.core.Card
-import nl.steefyo.mywallet.core.CodeFormat
-import nl.steefyo.mywallet.wallet
-import nl.steefyo.mywallet.widget.pinCardWidget
+import nl.steefyo.mycards.Cards
+import nl.steefyo.mycards.Shortcuts
+import nl.steefyo.mycards.core.Card
+import nl.steefyo.mycards.core.CodeFormat
+import nl.steefyo.mycards.wallet
+import nl.steefyo.mycards.widget.pinCardWidget
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,7 +133,7 @@ fun CardScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
 
             FilledTonalButton(onClick = {
                 if (!pinCardWidget(context, c.id)) {
-                    Toast.makeText(context, "Long-press your home screen → Widgets → My Wallet", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Long-press your home screen → Widgets → My Cards", Toast.LENGTH_LONG).show()
                 }
             }) { Text("Put this card on home screen") }
         }

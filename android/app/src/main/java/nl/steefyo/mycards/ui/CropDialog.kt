@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet.ui
+package nl.steefyo.mycards.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas

@@ -34,6 +34,8 @@ struct BackupCard {
     created: i64,
     #[serde(default = "yes")]
     show_name: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    group: Option<String>,
 }
 
 fn yes() -> bool {
@@ -50,6 +52,11 @@ fn backup_err(e: impl std::fmt::Display) -> WalletError {
 impl Wallet {
     /// Serialize every card (with images) into a backup file.
     pub fn export_backup(&self) -> Result<Vec<u8>> {
+        let groups: std::collections::HashMap<i64, String> = self
+            .list_groups()?
+            .into_iter()
+            .map(|g| (g.id, g.name))
+            .collect();
         let mut cards = Vec::new();
         for card in self.list_cards()? {
             let background_jpeg = match &card.background_image {
@@ -69,10 +76,11 @@ impl Wallet {
                 favorite: card.favorite,
                 created: card.created,
                 show_name: card.show_name,
+                group: card.group_id.and_then(|g| groups.get(&g).cloned()),
             });
         }
         let file = BackupFile {
-            app: "my-wallet".into(),
+            app: "my-cards".into(),
             version: BACKUP_VERSION,
             cards,
         };
@@ -122,6 +130,10 @@ impl Wallet {
                 show_name: c.show_name,
                 note: c.note,
                 favorite: c.favorite,
+                group_id: match &c.group {
+                    Some(name) => crate::groups::group_id_for_name(self, name)?,
+                    None => None,
+                },
             };
             let created = if c.created > 0 {
                 c.created
@@ -152,7 +164,7 @@ mod tests {
             .import_background(png.into_inner(), 1.0, 0.5, 0.5)
             .unwrap();
         w.add_card(CardDraft {
-            name: "Bibliotheek".into(),
+            name: "Library".into(),
             number: "LIB-0042".into(),
             format: CodeFormat::Code128,
             background_color: 0xFF336699,
@@ -164,6 +176,7 @@ mod tests {
             show_name: false,
             note: "pin 1234 at the desk".into(),
             favorite: true,
+            group_id: Some(w.add_group("Culture".into()).unwrap().id),
         })
         .unwrap();
         let backup = w.export_backup().unwrap();
@@ -173,9 +186,12 @@ mod tests {
         assert_eq!(w2.import_backup(backup.clone()).unwrap(), 1);
         assert_eq!(w2.import_backup(backup).unwrap(), 0, "duplicates skipped");
         let cards = w2.list_cards().unwrap();
-        assert_eq!(cards[0].name, "Bibliotheek");
+        assert_eq!(cards[0].name, "Library");
         assert!(cards[0].favorite);
         assert!(!cards[0].show_name);
+        let groups = w2.list_groups().unwrap();
+        assert_eq!(groups[0].name, "Culture");
+        assert_eq!(cards[0].group_id, Some(groups[0].id));
         assert_eq!(cards[0].text_color, 0xFFFFFFFF);
         let path = w2
             .background_path(cards[0].background_image.clone().unwrap())

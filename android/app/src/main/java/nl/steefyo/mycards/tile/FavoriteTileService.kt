@@ -1,13 +1,13 @@
-package nl.steefyo.mywallet.tile
+package nl.steefyo.mycards.tile
 
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import nl.steefyo.mywallet.MainActivity
-import nl.steefyo.mywallet.core.Card
-import nl.steefyo.mywallet.wallet
+import nl.steefyo.mycards.MainActivity
+import nl.steefyo.mycards.core.Card
+import nl.steefyo.mycards.wallet
 
 /** Quick Settings tile: opens your favourite (or most used) card. */
 class FavoriteTileService : TileService() {
@@ -21,7 +21,7 @@ class FavoriteTileService : TileService() {
         super.onStartListening()
         val card = pick()
         qsTile?.apply {
-            label = card?.name?.ifBlank { "Card" } ?: "My Wallet"
+            label = card?.name?.ifBlank { "Card" } ?: "My Cards"
             subtitle = if (card != null) "Show card" else "No cards yet"
             state = Tile.STATE_INACTIVE
             updateTile()

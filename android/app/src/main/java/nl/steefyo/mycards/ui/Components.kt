@@ -1,4 +1,4 @@
-package nl.steefyo.mywallet.ui
+package nl.steefyo.mycards.ui
 
 import android.app.Activity
 import android.content.Context
@@ -45,13 +45,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import nl.steefyo.mywallet.Images
-import nl.steefyo.mywallet.core.BarcodeMatrix
-import nl.steefyo.mywallet.core.Card
-import nl.steefyo.mywallet.core.CodeFormat
-import nl.steefyo.mywallet.core.formatIs2d
-import nl.steefyo.mywallet.core.renderBarcode
-import nl.steefyo.mywallet.wallet
+import nl.steefyo.mycards.Images
+import nl.steefyo.mycards.core.BarcodeMatrix
+import nl.steefyo.mycards.core.Card
+import nl.steefyo.mycards.core.CodeFormat
+import nl.steefyo.mycards.core.formatIs2d
+import nl.steefyo.mycards.core.renderBarcode
+import nl.steefyo.mycards.wallet
 
 /** What to call a card in lists and titles when it has no name. */
 fun displayName(name: String): String = name.ifBlank { "Card" }
@@ -60,7 +60,7 @@ fun displayName(name: String): String = name.ifBlank { "Card" }
 const val CARD_ASPECT = 85.6f / 53.98f
 
 @Composable
-fun WalletTheme(content: @Composable () -> Unit) {
+fun CardsTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val scheme = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     MaterialTheme(colorScheme = scheme, content = content)
